@@ -5,6 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#111d29" />
     <title>SCL IDE — edytor i symulator SCL</title>
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="icon" href="./scl.svg" />
     <meta
       name="description"
       content="Pisz własne programy SCL. Twórz zmienne, steruj wejściami, obserwuj wyjścia i debuguj kod krokowo w przeglądarce."
@@ -548,7 +550,7 @@
         </div>
       </aside>
     </div>
-    <input type="file" id="fileInput" accept=".scl,.udt,.txt,.json" hidden />
+    <input type="file" id="fileInput" multiple accept=".scl,.udt,.db,.txt,.xml,.json" hidden />
     <div class="toast" id="toast" role="status"></div>
     <dialog id="helpDialog">
       <div class="dialog-header">
@@ -578,10 +580,10 @@
             <b>02</b>
             <strong>Sprawdź i ustaw wejścia</strong>
             <p>
-              „Sprawdź” parsuje kod i sprawdza nazwy. Panel „Wejścia / wyjścia” powstaje z Twoich
-              deklaracji. Przełączaj BOOL, podawaj impuls na jeden cykl i wpisuj liczby lub czas.
-              Wartości zatwierdzisz Enterem lub opuszczeniem pola. Część błędów typów i pól wykrywana
-              jest podczas wykonania.
+              „Sprawdź” weryfikuje składnię bez zerowania pamięci. „Kompiluj” tworzy nową instancję.
+              Panel „Wejścia / wyjścia” powstaje z Twoich deklaracji. Przełączaj BOOL, podawaj impuls na
+              jeden cykl i wpisuj liczby lub czas. Wartości zatwierdzisz Enterem lub opuszczeniem pola.
+              Część błędów typów i pól wykrywana jest podczas wykonania.
             </p>
           </div>
           <div>
@@ -593,6 +595,25 @@
             </p>
           </div>
         </div>
+        <h3>Praca z projektem</h3>
+        <p>
+          Otwórz razem pliki .scl, .db i .udt. Każdy blok ma osobny plik. Wybierz zakładkę programu
+          głównego przed RUN. Przełączenie na inny plik tworzy nową instancję. F12 prowadzi do
+          deklaracji, Shift+F12 pokazuje odwołania, a F2 zmienia nazwę. W menu „…” znajdziesz edytor
+          Monaco z wyszukiwaniem i zamianą. Zastosuj zmiany przed zamknięciem okna.
+        </p>
+        <h3>Debug i testy</h3>
+        <p>
+          Kliknij prawym przyciskiem numer linii i wpisz warunek BOOL, np. #Krok = 20. F przy zmiennej
+          utrzymuje jej wartość przed i po cyklu. Podczas cyklu program nadal może zmieniać zmienną.
+          Kliknij dwukrotnie w różnych miejscach wykresu, aby zmierzyć różnicę czasu i wartości.
+        </p>
+        <p>
+          Scenariusz w zakładce Testy uruchamia osobną instancję. Dla licznika zwiększanego o 1 w każdym
+          cyklu użyj
+          <code>[{"cycles":3,"expect":{"#Licznik":3}}]</code>
+          . Testy zapisane w przeglądarce są oddzielne od JSON projektu.
+        </p>
         <h3>Obsługiwane konstrukcje</h3>
         <p>
           Przypisania, IF / ELSIF / ELSE, CASE z listami i zakresami, FOR / BY, WHILE, REPEAT, EXIT,
@@ -602,11 +623,12 @@
         </p>
         <h3>Świadome ograniczenia</h3>
         <p>
-          Jeden blok i jedna instancja. Bez wywołań własnych FB/FC, wskaźników, ANY/VARIANT, adresowania
-          I/Q/M, komunikacji i sprzętu. Bez pełnej zgodności typów Siemens: REAL używa liczb JavaScript,
-          operacje bitowe są 32-bitowe, przepełnienia wybranych typów zgłaszają błąd. Duże LINT/LTIME są
-          ograniczone do bezpiecznych liczb JavaScript. Retencja nie jest emulowana. Zmienne VAR_TEMP są
-          zerowane co cykl, co jest uproszczeniem.
+          Jeden blok główny. Wywołania FC oraz instancji FB są wykonywane w jednym kroku. IN_OUT używa
+          kopii z zapisem zwrotnym. Bez wskaźników, ANY/VARIANT, adresowania I/Q/M, komunikacji i
+          sprzętu. Bez pełnej zgodności typów Siemens: REAL używa liczb JavaScript, operacje bitowe są
+          32-bitowe, przepełnienia wybranych typów zgłaszają błąd. Duże LINT/LTIME są ograniczone do
+          bezpiecznych liczb JavaScript. Retencja nie jest emulowana. Zmienne VAR_TEMP są zerowane co
+          cykl, co jest uproszczeniem.
         </p>
         <h3>Typy UDT</h3>
         <p>
@@ -654,7 +676,7 @@
           Przycisk „Pliki” pokazuje listę programów, „Zmienne” przełącza podgląd, a „Panel” otwiera
           wejścia i wyjścia, przebiegi lub konsolę. Granice paneli można przeciągać. F8 włącza tryb
           skupienia; Ctrl+B przełącza pliki, Ctrl+J panel dolny. Rozmiar czcionki kodu i autoformatowanie
-          wybierzesz w menu „Ustawienia”. Układ jest zapamiętywany w tej przeglądarce.
+          wybierzesz w menu „Opcje”. Układ jest zapamiętywany w tej przeglądarce.
         </p>
         <h3>Twoja praca</h3>
         <p>

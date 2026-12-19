@@ -505,3 +505,54 @@ button.force.forced {
 .monacoShell .breakDot {
   background: radial-gradient(circle, #e65d67 35%, transparent 38%);
 }
+.maximize {
+  float: right;
+  color: var(--ui-muted);
+  background: transparent;
+  border: none;
+  font-size: 17px;
+}
+.panel-tabs .maximize {
+  margin-left: auto;
+}
+.workspace .maximized {
+  display: flex !important;
+  position: fixed !important;
+  inset: 48px 0 0 var(--rail) !important;
+  width: auto !important;
+  max-width: none !important;
+  height: auto !important;
+  max-height: none !important;
+  flex-direction: column;
+  z-index: 18;
+  background: var(--surface);
+  overflow: auto;
+}
+.maximized > .pane-grip {
+  display: none;
+}
+.maximized .panel-content:not(.hidden) {
+  flex: 1;
+}
+.maximized #variables {
+  max-height: none;
+}
+.maximized #scenario {
+  height: 60vh;
+}
+.var-head {
+  align-items: center;
+}
+.var-row .watch-add {
+  opacity: 0.65;
+}
+.var-row .watch-add:hover,
+.var-row .watch-add:focus {
+  opacity: 1;
+}
+@media (max-width: 1100px) {
+  .main-area .panel-tab {
+    font-size: 11px;
+    padding: 0 6px;
+  }
+}

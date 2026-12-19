@@ -25,7 +25,7 @@ export function locate(drafts, current, pos) {
       if (decl === undefined) return [];
     }
     for (const [i, t] of list.entries()) {
-      if (key(t) !== name || !['global','id'].includes(t.kind)) continue;
+      if (key(t) !== name || !['global', 'id'].includes(t.kind)) continue;
       const definition = shared ? headers.has(list[i - 1]?.u) : t.start === decl;
       if (
         !definition &&
@@ -33,7 +33,7 @@ export function locate(drafts, current, pos) {
           ? t.kind !== 'global'
           : t.kind !== 'id' ||
             list[i - 1]?.text === '.' ||
-            ([':=', '=>'].includes(list[i + 1]?.text) && ['(', ','].includes(list[i-1]?.text)))
+            ([':=', '=>'].includes(list[i + 1]?.text) && ['(', ','].includes(list[i - 1]?.text)))
       )
         continue;
       locations.push({ ...t, id, definition, shared });

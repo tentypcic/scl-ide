@@ -122,3 +122,50 @@ test('Monaco staging, formatting, apply and discard', async ({ page: p }) => {
   await p.locator('.monacoShell header button').nth(1).click();
   await expect(p.locator('#code')).toHaveValue(/praca/);
 });
+test('import linked blocks, export project and restore', async ({ page: p }) => {
+  const xml =
+    '<Document><Source><![CDATA[FUNCTION "Add" : DINT VAR_INPUT i:DINT; END_VAR BEGIN #Add := #i+1; END_FUNCTION]]></Source></Document>';
+  await p.setInputFiles('#fileInput', [
+    {
+      name: 'Main.scl',
+      mimeType: 'text/plain',
+      buffer: Buffer.from('VAR n:DINT; END_VAR BEGIN #n:="Add"(i:=#n);'),
+    },
+    { name: 'Add.xml', mimeType: 'text/xml', buffer: Buffer.from(xml) },
+  ]);
+  await expect(p.locator('.docTab.chosen')).toContainText('Main.scl');
+  await p.click('#scanBtn');
+  expect(await p.evaluate(() => window.SCLLab.machine.locals.n)).toBe(1);
+  const pending = p.waitForEvent('download');
+  await p.click('#downloadProject');
+  const path = await (await pending).path();
+  const { readFile } = await import('node:fs/promises');
+  const buffer = await readFile(path);
+  expect(Object.keys(JSON.parse(buffer).drafts)).toHaveLength(3);
+  await p.fill('#code', 'BEGIN');
+  await p.setInputFiles('#fileInput', { name: 'backup.json', mimeType: 'application/json', buffer });
+  await expect(p.locator('#code')).toHaveValue(/"Add"/);
+  await p.click('#scanBtn');
+  expect(await p.evaluate(() => window.SCLLab.machine.locals.n)).toBe(1);
+});
+test('offline after application cache is ready', async ({ page: p, context }) => {
+  await p.evaluate(async () => {
+    await navigator.serviceWorker.ready;
+  });
+  await context.setOffline(true);
+  await p.reload();
+  await expect(p.locator('#runBtn')).toBeVisible();
+  await p.click('#scanBtn');
+  await expect(p.locator('#scanMetric')).toHaveText('1');
+  await context.setOffline(false);
+});
+test('wide panel, split view and sample', async ({ page: p }) => {
+  await p.click('#toggleSidebar');
+  await p.click('#testCodeBtn');
+  await expect(p.locator('.docTab.chosen')).toContainText('FB_TestSCL');
+  await p.click('.bottom-panel .maximize');
+  expect((await p.locator('.bottom-panel').boundingBox()).height).toBeGreaterThan(590);
+  await p.keyboard.press('Escape');
+  await p.click('[title="Drugi widok pliku"]');
+  await expect(p.locator('.splitView')).toBeVisible();
+});
