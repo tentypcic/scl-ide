@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {compile} from '../dist/engine.js';
-import {withTestProgram} from '../dist/project-actions.js';
+import {compile} from '../src/core/engine.js';
+import {withTestProgram} from '../src/storage/project-actions.js';
 
-const source = readFileSync(new URL('../dist/FB_TestSCL.scl', import.meta.url), 'utf8');
+const source = readFileSync(new URL('../public/FB_TestSCL.scl', import.meta.url), 'utf8');
 function run(mode = 1, value = 7) {
   const m = compile(source, {dt: 20, globals: {}});
   m.input('Tryb', mode); m.input('WartoscTestowa', value); m.input('Start', true);

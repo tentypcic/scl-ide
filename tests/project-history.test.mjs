@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {ProjectHistory, HISTORY_KEY, projectContent, diffLines, validateProject, importedEntries} from '../dist/project-history.js';
+import {ProjectHistory, HISTORY_KEY, projectContent, diffLines, validateProject, importedEntries} from '../src/storage/project-history.js';
 
 const project = (source = '#x := 1;') => ({version: 3, currentExample: 'user_1', filename: 'Test.scl', code: source, drafts: {user_1: source}, projectFiles: {user_1: 'Test.scl'}, trash: {}, globals: '{}', watches: [], breakpoints: [], dt: 20, speed: 1});
 const storage = () => {const data = new Map(); return {getItem: key => data.get(key) ?? null, setItem: (key, value) => data.set(key, value), data};};

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {syncLiveControls, createValueEditor} from '../dist/live-controls.js';
+import {syncLiveControls, createValueEditor} from '../src/features/live-controls.js';
 
 // DOM ports for identity/focus invariants. Browser QA covers the real pointer
 // events and HTML parsing; these tests exercise the production reconciler.

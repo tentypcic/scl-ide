@@ -2,11 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import {readFileSync} from 'node:fs';
-import {decodeImport} from '../dist/project-actions.js';
+import {decodeImport} from '../src/storage/project-actions.js';
 
 // Run the real layout controller with DOM/storage ports. No editor or runtime
 // is needed to exercise panel transitions and persisted workspace settings.
-const source = readFileSync(new URL('../dist/layout.js', import.meta.url), 'utf8');
+const source = readFileSync(new URL('../src/features/layout.js', import.meta.url), 'utf8');
 function workspace({saved = null, failWrites = false} = {}) {
   const events = {}, elements = new Map(), classes = new Set(), properties = {};
   const element = selector => {

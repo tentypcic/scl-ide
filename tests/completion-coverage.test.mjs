@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {Parser,compile,supportedFunctions,supportedTypes,declarationSections,languageKeywords} from '../dist/engine.js';
-import {collectSymbols,suggestions,expandSnippet,snippets,signatureAt} from '../dist/assist-core.js';
-import {standardSignatures} from '../dist/standard-functions.js';
+import {Parser,compile,supportedFunctions,supportedTypes,declarationSections,languageKeywords} from '../src/core/engine.js';
+import {collectSymbols,suggestions,expandSnippet,snippets,signatureAt} from '../src/editor/assist-core.js';
+import {standardSignatures} from '../src/core/standard-functions.js';
 
 const header='VAR Start:BOOL; Timer:TON_TIME; Off:TOF_TIME; Pulse:TP_TIME; Any:IEC_TIMER; Edge:F_TRIG; END_VAR\nBEGIN\n';
 const symbols=collectSymbols(header);

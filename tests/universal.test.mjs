@@ -1,5 +1,5 @@
 import test from 'node:test';import assert from 'node:assert/strict';
-import {compile} from '../dist/engine.js';import {insertDeclaration,ioSignals} from '../dist/source-tools.js';
+import {compile} from '../src/core/engine.js';import {insertDeclaration,ioSignals} from '../src/editor/source-tools.js';
 const original='FUNCTION_BLOCK "Moj"\nVAR_INPUT\n    Start:BOOL;\nEND_VAR\nVAR_OUTPUT\n    Wynik:REAL;\nEND_VAR\nBEGIN\n    #Wynik:=1.0;\nEND_FUNCTION_BLOCK';
 test('wizard inserts into matching declaration section',()=>{const source=insertDeclaration(original,{name:'Predkosc',type:'REAL',initial:'12.5'});const m=compile(source,{globals:{}});assert.equal(m.locals.Predkosc,12.5);assert.equal(m.sections.Predkosc,'VAR_INPUT');assert.equal((source.match(/VAR_INPUT/g)||[]).length,1);});
 test('wizard creates missing section and accepts timers',()=>{const m=compile(insertDeclaration(original,{name:'Timer',type:'TON_TIME',section:'VAR'}));assert.equal(m.schemas.Timer.kind,'timer');});

@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {scanClock} from '../dist/scheduler.js';
+import {scanClock} from '../src/runtime/scheduler.ts';
 for(const dt of [10,20,50,100])for(const speed of [1,4,10]){
  test('PLC clock '+dt+' ms at '+speed+'x',()=>{
  const clock=scanClock(dt,speed,0);
