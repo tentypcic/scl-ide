@@ -1,3 +1,8 @@
+import { createInspector } from './features/inspector.js';
+import { highlightMarkup } from './editor/highlight.js';
+import { renderTrace } from './features/trace.js';
+import { demo, demoSteps } from './features/examples.js';
+import { setupVault } from './storage/vault.js';
 import { readSources, decodeFile } from './storage/source-import.js';
 let paused = false;
 import { condition, sample } from './runtime/diagnostics.js';
@@ -198,7 +203,6 @@ function review() {
 }
 import { scanClock } from './runtime/scheduler.ts';
 import { renderLiveControls, createValueEditor } from './features/live-controls.js';
-import { languageKeywords, supportedTypes } from './core/language-catalog.js';
 import { compile, Parser, globalsFromJSON, supportedFunctions } from './core/engine.js';
 import { insertDeclaration, ioSignals } from './editor/source-tools.js';
 import { setupAssist } from './editor/assist.js';
@@ -412,6 +416,7 @@ function sourceHash(source) {
   return (h >>> 0).toString(16);
 }
 function restoreDebug(session) {
+  $('#testResult').textContent = 'Osobna instancja · JSON';
   conditions = new Map();
   tables = session?.tables || [[], [], []];
   table = session?.table || 0;
@@ -487,61 +492,28 @@ function restore() {
   }
 }
 
+let paintFrame = 0,
+  gutterStart = 0,
+  gutterEnd = 0;
 function highlight() {
   const text = code.value;
-  let result = '',
-    last = 0,
-    sourceLine = 1;
-  const visible = editorFolding ? new Set(editorFolding.rows.map((r) => r.line)) : null;
-  const emit = (chunk, cls) => {
-    const pieces = chunk.split('\n');
-    for (let i = 0; i < pieces.length; i++) {
-      if (!visible || visible.has(sourceLine))
-        result += cls ? '<span class="tok-' + cls + '">' + esc(pieces[i]) + '</span>' : esc(pieces[i]);
-      if (i < pieces.length - 1) {
-        if (!visible || visible.has(sourceLine)) result += '\n';
-        sourceLine++;
-      }
-    }
-  };
-  const re =
-    /(\/\*[\s\S]*?\*\/|\(\*[\s\S]*?\*\)|\/\/[^\n]*|"(?:[^"]|"")*"|'(?:[^']|'')*'|\b(?:LTIME|TIME|LT|T)#[+-]?(?:\d+(?:\.\d+)?(?:ms|us|ns|d|h|m|s))+|#[\w\u00c0-\u024f]+|\b[A-Za-z_][\w]*\b|\b\d+(?:\.\d+)?)/gi;
-  const kw = new Set(languageKeywords),
-    types = new Set(supportedTypes);
-  for (const m of text.matchAll(re)) {
-    emit(text.slice(last, m.index));
-    let t = m[0],
-      cls =
-        t.startsWith('//') || t.startsWith('/*') || t.startsWith('(*')
-          ? 'comment'
-          : t[0] === '"' || t[0] === "'"
-            ? 'string'
-            : t[0] === '#'
-              ? 'local'
-              : /^(LTIME|TIME|LT|T)#/i.test(t)
-                ? 'time'
-                : /^\d/.test(t)
-                  ? 'number'
-                  : kw.has(t.toUpperCase())
-                    ? 'keyword'
-                    : types.has(t.toUpperCase())
-                      ? 'type'
-                      : null;
-    emit(t, /^\/\/\s*@debug\b/i.test(t) ? 'debug-directive' : cls);
-    last = m.index + t.length;
-  }
-  emit(text.slice(last));
+  const result = highlightMarkup(text, editorFolding, esc);
   $('#highlight').innerHTML = result + '\n';
   renderGutter();
   syncScroll();
   cursor();
 }
-function renderGutter() {
+function renderGutter(scrolling = false) {
   const rows = editorFolding?.rows || code.value.split('\n').map((text, i) => ({ line: i + 1, text }));
-  const active = errorLine || machine?.nextLine || machine?.lastLine;
+  const active = errorLine || (!dirty && (machine?.nextLine || machine?.lastLine));
+  const height = editorLineHeight(),
+    first = Math.floor(code.scrollTop / height);
+  gutterStart = rows.length > 300 ? Math.max(0, first - 20) : 0;
+  gutterEnd = rows.length > 300 ? first + Math.ceil(code.clientHeight / height) + 21 : rows.length;
   $('#gutter').innerHTML =
     '<div class="gutter-inner">' +
     rows
+      .slice(gutterStart, gutterEnd)
       .map((row) => {
         const n = row.line,
           r = editorFolding?.rangeAt(n),
@@ -553,7 +525,7 @@ function renderGutter() {
     '</div>';
   $('#breakpointCount').textContent =
     breakpoints.size + ' ' + (breakpoints.size === 1 ? 'punkt przerwania' : 'punktów przerwania');
-  syncScroll();
+  if (!scrolling) syncScroll();
 }
 function editorLineHeight() {
   return parseFloat(getComputedStyle(code).lineHeight) || 24;
@@ -563,9 +535,16 @@ function syncScroll() {
   const h = $('#highlight');
   h.scrollTop = code.scrollTop;
   h.scrollLeft = code.scrollLeft;
+  const height = editorLineHeight(),
+    first = Math.floor(code.scrollTop / height);
+  if (
+    editorFolding?.rows.length > 300 &&
+    (first < gutterStart || first + Math.ceil(code.clientHeight / height) >= gutterEnd)
+  )
+    renderGutter(true);
   const g = $('.gutter-inner');
-  if (g) g.style.transform = `translateY(${-code.scrollTop}px)`;
-  const line = errorLine || machine?.nextLine || machine?.lastLine;
+  if (g) g.style.transform = `translateY(${gutterStart * height - code.scrollTop}px)`;
+  const line = errorLine || (!dirty && (machine?.nextLine || machine?.lastLine));
   const viewRow = editorFolding ? editorFolding.rowForLine(line) : line - 1;
   editorFolding?.render();
   const el = $('#executionHighlight');
@@ -592,19 +571,28 @@ function cursor() {
   const before = code.value.slice(0, code.selectionStart).split('\n');
   $('#cursorStatus').textContent = 'Ln ' + before.length + ', Kol ' + (before.at(-1).length + 1);
 }
-function markDirty() {
+function markDirty(event) {
   review();
   debugPromptLog = null;
   $('#debugInputForm').hidden = true;
-  pause(false);
+  if (running) pause(false);
   dirty = true;
   errorLine = null;
   $('#dirtyMark').textContent = '•';
   $('#compileStatus').innerHTML = '<i style="background:#e4bd78"></i> Kod zmieniony';
   drafts[currentExample] = code.value;
   persist();
-  highlight();
-  renderStatus();
+  if (paintFrame) cancelAnimationFrame(paintFrame);
+  if (event?.type === 'input') {
+    paintFrame = requestAnimationFrame(() => {
+      paintFrame = 0;
+      highlight();
+      renderStatus();
+    });
+  } else {
+    highlight();
+    renderStatus();
+  }
 }
 function workspaceTypeSources() {
   return Object.entries(drafts)
@@ -989,137 +977,13 @@ function renderStatus() {
   $('#timeMetric').innerHTML =
     time >= 1000 ? (time / 1000).toFixed(2) + '<span> s</span>' : time + '<span> ms</span>';
 }
-function formatValue(v, t) {
-  if (typeof v === 'object') return '…';
-  if (t === 'TIME' || t === 'LTIME') return 'T#' + v + 'ms';
-  if (typeof v === 'boolean') return v ? 'TRUE' : 'FALSE';
-  return String(v);
-}
-function valueControl(path, type, value) {
-  const kind = type.name || type.kind;
-  if (type.kind !== 'scalar')
-    return `<button class="expand-button" data-expand="${esc(path)}">${expanded.has(path) ? '▾' : '▸'}</button>`;
-  const lock =
-    '<button class="force ' +
-    (forces.has(path) ? 'forced' : '') +
-    '" data-force="' +
-    esc(path) +
-    '" title="Utrzymaj wartość na granicy cyklu lub zwolnij">F</button>';
-  const base = Number($('#radix').value);
-  if (base !== 10 && typeof value === 'number' && Number.isInteger(value))
-    return lock + '<code title="' + value + '">' + value.toString(base).toUpperCase() + '</code>';
-  if (kind === 'BOOL')
-    return (
-      lock +
-      `<button class="bool-toggle ${value ? 'on' : ''}" data-toggle="${esc(path)}" aria-label="Przełącz ${esc(path)}">${value ? 'TRUE' : 'FALSE'}</button>`
-    );
-  return (
-    lock +
-    `<input class="value-input" aria-label="Wartość ${esc(path)}" data-value="${esc(path)}" data-type="${esc(kind)}" value="${esc(formatValue(value, kind))}" title="Enter zatwierdza, Escape anuluje">`
-  );
-}
-function renderRow(name, type, value, path, depth = 0) {
-  let children = '';
-  if (expanded.has(path) && depth < 4) {
-    if (type.kind === 'struct') {
-      children = type.fields
-        .map((f) => renderRow(f.name, f.type, value[f.name], path + '.' + f.name, depth + 1))
-        .join('');
-    } else if (type.kind === 'timer') {
-      children = ['IN', 'PT', 'Q', 'ET', ...(type.name.includes('TRIG') ? ['CLK'] : [])]
-        .map((f) =>
-          renderRow(
-            f,
-            { kind: 'scalar', name: ['IN', 'Q', 'CLK'].includes(f) ? 'BOOL' : 'TIME' },
-            value[f],
-            path + '.' + f,
-            depth + 1,
-          ),
-        )
-        .join('');
-    } else if (type.kind === 'array') {
-      const rec = (dims, v, prefix) => {
-        const [lo, hi] = dims[0];
-        const max = Math.min(hi, lo + 11);
-        let out = '';
-        for (let i = lo; i <= max; i++) {
-          if (dims.length === 1) {
-            const ix = [...prefix, i];
-            out += renderRow(
-              '[' + ix.join(',') + ']',
-              type.of,
-              v[i],
-              path + '[' + ix.join(',') + ']',
-              depth + 1,
-            );
-          } else out += rec(dims.slice(1), v[i], [...prefix, i]);
-        }
-        if (hi > max) out += '<div class="array-note">Dalsze elementy dodaj do obserwowanych.</div>';
-        return out;
-      };
-      children = rec(type.dims, value, []);
-    }
-  }
-  const typeLabel =
-    type.udtName ||
-    (type.kind === 'array'
-      ? 'ARRAY [' + type.dims.map((d) => d.join('..')).join(',') + ']'
-      : type.name || 'STRUCT');
-  const changed = type.kind === 'scalar' && changes.has(path) && changes.get(path) !== value;
-  if (type.kind === 'scalar') changes.set(path, value);
-  return `<div class="var-row ${changed ? 'changed' : ''}"><div class="var-left" ${type.kind !== 'scalar' ? `data-expand="${esc(path)}"` : ''} title="${esc(path)}"><span class="var-name">${esc(name)}</span><div class="var-type">${esc(typeLabel)}</div></div><div class="var-value"><button class="watch-add" data-watch="${esc(path)}" title="Dodaj do obserwowanych" aria-label="Obserwuj ${esc(path)}">＋</button>${valueControl(path, type, value)}</div></div>${children ? '<div class="nested">' + children + '</div>' : ''}`;
-}
+const {
+  render: renderVariables,
+  formatValue,
+  valueControl,
+} = createInspector({ esc, expanded, forces, changes });
 function renderInspector() {
-  if (!machine) return;
-  if (activeInspect === 'locals' && machine.program.definitionOnly) {
-    $('#variables').innerHTML =
-      '<div class="empty-inspector">Definicje: ' +
-      Object.keys(machine.program.types).map(esc).join(', ') +
-      '.<br>Otwórz FB, FC lub OB, aby ustawić zmienne i uruchomić symulację.</div>';
-    return;
-  }
-  if (activeInspect === 'locals') {
-    const filter = $('#variableFilter').value.toLowerCase();
-    let html = '';
-    for (const [section, label] of [
-      ['VAR_INPUT', 'WEJŚCIA'],
-      ['VAR_OUTPUT', 'WYJŚCIA'],
-      ['VAR_IN_OUT', 'IN_OUT · LOKALNA KOPIA'],
-      ['VAR', 'PAMIĘĆ STATYCZNA'],
-      ['VAR_STAT', 'PAMIĘĆ STATYCZNA'],
-      ['VAR_TEMP', 'TYMCZASOWE'],
-      ['VAR_CONSTANT', 'STAŁE'],
-    ]) {
-      const names = Object.keys(machine.locals).filter(
-        (n) => machine.sections[n] === section && n.toLowerCase().includes(filter),
-      );
-      if (names.length) {
-        html += '<div class="var-group-label">' + label + '</div>';
-        html += names.map((n) => renderRow(n, machine.schemas[n], machine.locals[n], '#' + n)).join('');
-      }
-    }
-    renderLiveControls(
-      $('#variables'),
-      html || '<div class="empty-inspector">Brak zmiennych. Dodaj deklaracje VAR do programu.</div>',
-    );
-  }
-  if (activeInspect === 'watches') {
-    renderLiveControls(
-      $('#watches'),
-      watches
-        .map((w) => {
-          try {
-            const r = machine.resolve(machine.ref(w)),
-              v = r.obj[r.key];
-            return `<div class="watch-item"><div class="watch-top"><span class="watch-path">${esc(w)}</span><button class="remove-watch" data-remove="${esc(w)}" aria-label="Usuń ${esc(w)}">×</button></div><div class="watch-bottom"><span class="var-type">${esc(r.type.name || r.type.kind)}</span>${valueControl(w, r.type, v)}</div></div>`;
-          } catch (e) {
-            return `<div class="watch-item"><div class="watch-top"><span class="watch-path">${esc(w)}</span><button class="remove-watch" data-remove="${esc(w)}">×</button></div><span class="watch-error">${esc(e.message)}</span></div>`;
-          }
-        })
-        .join('') || '<div class="empty-inspector">Dodaj sygnał, który chcesz śledzić.</div>',
-    );
-  }
-  $('#watchCount').textContent = watches.length;
+  renderVariables(machine, activeInspect, watches);
 }
 function addWatch(w) {
   if (!machine && !ensure()) return;
@@ -1147,97 +1011,7 @@ function updateTraceSelect() {
 }
 
 function drawTrace() {
-  if (activePanel !== 'trace') return;
-  const c = $('#traceCanvas'),
-    key = $('#traceSelect').value;
-  const data = history.filter((p) => Object.hasOwn(p.values, key));
-  const empty = $('#traceEmpty');
-  const hasSamples = data.length > 1;
-  empty.classList.toggle('hidden', hasSamples);
-  c.classList.toggle('hidden', !hasSamples);
-  if (!hasSamples) {
-    empty.textContent = key
-      ? 'Wykonaj co najmniej dwa cykle PLC, aby zobaczyć przebieg.'
-      : 'Dodaj zmienną do obserwowanych, aby rozpocząć pomiar.';
-    return;
-  }
-  const palette = getComputedStyle(c);
-  const ctx = c.getContext('2d'),
-    rect = c.getBoundingClientRect(),
-    dpr = window.devicePixelRatio || 1;
-  c.width = Math.max(1, rect.width * dpr);
-  c.height = 165 * dpr;
-  ctx.scale(dpr, dpr);
-  const width = rect.width,
-    height = 165;
-  ctx.clearRect(0, 0, width, height);
-  ctx.font = '8px Consolas,monospace';
-  ctx.fillStyle = palette.color;
-  const vals = data.map((p) => p.values[key]);
-  let lo = Math.min(0, ...vals),
-    hi = Math.max(1, ...vals);
-  if (lo === hi) hi = lo + 1;
-  let left = 40,
-    right = width - 14,
-    top = 10,
-    bottom = 135;
-  ctx.lineWidth = 1;
-  for (let i = 0; i < 4; i++) {
-    let y = top + ((bottom - top) * i) / 3;
-    ctx.strokeStyle = palette.getPropertyValue('--trace-grid').trim();
-    ctx.beginPath();
-    ctx.moveTo(left, y);
-    ctx.lineTo(right, y);
-    ctx.stroke();
-    let label = hi - ((hi - lo) * i) / 3;
-    ctx.fillText(label.toFixed(hi - lo > 10 ? 0 : 1), 2, y + 3);
-  }
-  const x = (i) => left + ((right - left) * i) / (data.length - 1),
-    y = (v) => bottom - ((v - lo) / (hi - lo)) * (bottom - top);
-  ctx.beginPath();
-  ctx.moveTo(x(0), bottom);
-  ctx.lineTo(x(0), y(vals[0]));
-  for (let i = 1; i < data.length; i++) {
-    ctx.lineTo(x(i), y(vals[i - 1]));
-    ctx.lineTo(x(i), y(vals[i]));
-  }
-  ctx.lineTo(right, bottom);
-  ctx.closePath();
-  ctx.fillStyle = '#2ba48512';
-  ctx.fill();
-  ctx.beginPath();
-  ctx.moveTo(x(0), y(vals[0]));
-  for (let i = 1; i < data.length; i++) {
-    ctx.lineTo(x(i), y(vals[i - 1]));
-    ctx.lineTo(x(i), y(vals[i]));
-  }
-  ctx.strokeStyle = '#34977c';
-  ctx.lineWidth = 1.6;
-  ctx.stroke();
-  ctx.fillStyle = palette.color;
-  ctx.fillText((data[0].time / 1000).toFixed(2) + ' s', left, 156);
-  ctx.textAlign = 'right';
-  ctx.fillText((data.at(-1).time / 1000).toFixed(2) + ' s', right, 156);
-  ctx.textAlign = 'left';
-  cursors = cursors.filter((p) => data.includes(p));
-  for (const [n, p] of cursors.entries()) {
-    const px = x(data.indexOf(p));
-    ctx.strokeStyle = n ? '#e7af45' : '#49beb2';
-    ctx.beginPath();
-    ctx.moveTo(px, top);
-    ctx.lineTo(px, bottom);
-    ctx.stroke();
-    ctx.fillText(n ? 'B' : 'A', px + 2, top + 7);
-  }
-  $('#cursorDelta').textContent =
-    cursors.length === 2
-      ? 'Δt ' +
-        (cursors[1].time - cursors[0].time) +
-        ' ms · Δy ' +
-        Number((cursors[1].values[key] - cursors[0].values[key]).toFixed(5))
-      : cursors.length
-        ? 'A · ' + cursors[0].time + ' ms'
-        : 'Kliknij wykres · A / B';
+  if (activePanel === 'trace') cursors = renderTrace(history, cursors);
 }
 function renderAll() {
   const definitionOnly = !dirty && !!machine?.program.definitionOnly;
@@ -1314,9 +1088,7 @@ function decodeInputValue(input) {
   const type = input.dataset.type;
   let value = input.value.trim();
   if (type === 'TIME' || type === 'LTIME') {
-    const p = new Parser(value);
-    value = machine.eval(p.expression()).v;
-    p.need('EOF');
+    value = machine.eval(condition(value)).v;
   } else if (!['STRING', 'CHAR'].includes(type)) {
     value = Number(value);
     if (input.value.trim() === '' || !Number.isFinite(value)) throw new Error('Wpisz poprawną liczbę.');
@@ -1338,10 +1110,14 @@ function commitValueInput(input) {
 function pulseInput(path) {
   if (!ensure() || !flushEditedValues()) return;
   try {
+    if (forces.has(path)) return toast('Zwolnij wymuszenie przed podaniem impulsu.');
+    const backgroundActive = !!runner;
+    if (backgroundActive) clearRunner();
     if (machine.generator) machine.scan();
     if (machine.debugWaiting) return;
     const value = machine.read(path).v;
     if (value === true) {
+      if (backgroundActive) restartInterval();
       toast('Najpierw ustaw wejście na FALSE, aby podać impuls.');
       return;
     }
@@ -1354,6 +1130,7 @@ function pulseInput(path) {
       runtime.write(path, false);
     };
     runtime.scan();
+    if (backgroundActive) restartInterval();
     renderAll();
     log('Impuls ' + path + ': TRUE przez jeden cykl PLC.');
   } catch (er) {
@@ -1432,9 +1209,10 @@ function deleteProgram(id) {
       drafts[currentExample] = code.value;
       projectFiles[currentExample] = filename;
     }
-    restoreDebug();
-    watches = [];
-    breakpoints.clear();
+    const session = sessions.get(currentExample);
+    restoreDebug(session);
+    watches = session?.watches.slice() || [];
+    breakpoints = new Set(session?.breakpoints || []);
     $('#fileName').textContent = filename;
     highlight();
     updateTraceSelect();
@@ -1654,6 +1432,37 @@ function wire() {
     }
   };
   configureDebug();
+  setupVault({ project: currentProject, restore: restoreRevision, pause, toast });
+  $('#demoLine').onclick = () => {
+    pause(false);
+    const existing = Object.keys(projectFiles).find((k) => drafts[k] === demo[0][1]);
+    if (existing) {
+      $('#dtSelect').value = '20';
+      if (existing === currentExample && machine) machine.dt = 20;
+      openUserProject(existing);
+      $('#scenario').value = JSON.stringify(demoSteps, null, 2);
+      setPanel('tests');
+      return;
+    }
+    if (demo.some(([name]) => Object.values(projectFiles).includes(name)))
+      return toast('Pliki demonstracyjne już istnieją. Sprawdź nazwy w projekcie.');
+    if (!protectWorkspace('Przed dodaniem przykładu siłownika')) return;
+    const ids = demo.map(([name, source]) => {
+      const key = 'user_' + revisionId();
+      drafts[key] = source;
+      projectFiles[key] = name;
+      return key;
+    });
+    $('#dtSelect').value = '20';
+    openUserProject(ids[0]);
+    watches = ['"Sygnaly".Start', '"Sygnaly".Wysuniety', '"Sygnaly".Zawor', '"Sygnaly".Sztuki'];
+    updateTraceSelect();
+    inspect('watches');
+    $('#scenario').value = JSON.stringify(demoSteps, null, 2);
+    setPanel('tests');
+    persist();
+  };
+
   for (const selector of ['.sidebar', '.bottom-panel', '.inspector']) {
     const target = $(selector),
       max = document.createElement('button');
@@ -1738,7 +1547,14 @@ function wire() {
   code.addEventListener('blur', () => {
     if ($('#autoFormat').checked) formatEditor(false);
   });
-  code.addEventListener('paste', () => {
+  code.addEventListener('paste', (event) => {
+    const text = event.clipboardData?.getData('text/plain');
+    if (text?.includes('\n') && !event.defaultPrevented) {
+      event.preventDefault();
+      code.setRangeText(text.replace(/\r\n?/g, '\n'), code.selectionStart, code.selectionEnd, 'end');
+      code.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+
     setTimeout(() => {
       if ($('#autoFormat').checked) formatEditor(false);
     }, 0);
@@ -1989,6 +1805,8 @@ function wire() {
     breakpoints.clear();
     renderGutter();
     persist();
+    debugPanel();
+    restartInterval();
     toast('Usunięto punkty przerwania');
   };
   for (const id of ['helpBtn']) $('#' + id).onclick = () => $('#helpDialog').showModal();

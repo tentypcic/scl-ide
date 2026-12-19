@@ -27,11 +27,11 @@ A Git tag or branch alone does not capture uncommitted files. Keep the independe
 npm test
 ```
 
-For UI changes, serve `dist/` over HTTP and check editing, saving, reload, export/import and the changed workflow. Use the same SCL fixtures for before/after comparisons. Tests do not replace reference compilation in TIA Portal.
+For UI changes, run `npm run build` and `npm run e2e`, then serve `dist/` over HTTP and check editing, saving, reload, export/import and the changed workflow. Use the same SCL fixtures for before/after comparisons. Tests do not replace reference compilation in TIA Portal.
 
 ## Restore a source checkpoint
 
-Work in a **new directory**. Copy checkpoint `source/`, run `npm test` and serve its `dist/`. To recover history, `git clone path/to/history.bundle restored-repo` and check out the recorded SHA. Uncommitted content exists in `source/`, not in the Git bundle. Do not use destructive reset or force-push to roll back a shared branch; use a revert commit or a new branch from the known good version.
+Work in a **new directory**. Copy checkpoint `source/`, run `npm ci`, `npm test`, `npm run build` and serve its `dist/`. To recover history, `git clone path/to/history.bundle restored-repo` and check out the recorded SHA. Uncommitted content exists in `source/`, not in the Git bundle. Do not use destructive reset or force-push to roll back a shared branch; use a revert commit or a new branch from the known good version.
 
 ## Restore a user's project
 

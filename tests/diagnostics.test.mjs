@@ -24,3 +24,11 @@ test('invalid file session does not get imported', () => {
   const s = { watches: [], breakpoints: [], position: 0, scroll: 0, conditions: [[2, 'bad(']] };
   assert.throws(() => validateProject({ version: 3, code: '', fileSessions: { x: s } }));
 });
+import { demo, demoSteps } from '../src/features/examples.js';
+test('example cylinder uses simulated feedback and counts one extension', () => {
+  const plc = compile(demo[0][1], {
+    globals: {},
+    typeSources: demo.slice(1).map(([name, source]) => ({ name, source })),
+  });
+  assert.equal(exercise(plc, demoSteps).assertions, 3);
+});

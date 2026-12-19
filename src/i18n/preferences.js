@@ -1,5 +1,13 @@
 const translations = new Map(
   Object.entries({
+    '◇ Demo siłownika': '◇ Cylinder demo',
+    'Projekty lokalne': 'Local projects',
+    'Składnia i nazwy OK': 'Syntax checked',
+    ZMIANY: 'CHANGED',
+    BŁĄD: 'ERROR',
+    PAUZA: 'PAUSED',
+    'Kod zmieniony': 'Code changed',
+    'Wykonywanie cykliczne': 'Running',
     Opcje: 'Options',
     Kompiluj: 'Compile',
     Problemy: 'Problems',
@@ -95,7 +103,7 @@ const english = new Map([...translations].map(([pl, en]) => [en, pl]));
 const language = document.querySelector('#uiLanguage');
 const theme = document.querySelector('#uiTheme');
 const controls =
-  '.topbar, .sidebar, .toolbar, .editor-actions, .editor-status, .panel-tabs, .io-top, .io-column-title, .io-foot, .inspector-header, .inspector-tabs, .labTools, dialog:not(.monacoShell)';
+  '.topbar, .sidebar, .toolbar, .editor-actions, .editor-status, .panel-tabs, .io-top, .io-column-title, .io-foot, .inspector-header, .inspector-tabs, #livePill, .labTools, dialog:not(.monacoShell)';
 
 function readPreference(key, fallback) {
   try {

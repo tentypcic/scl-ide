@@ -52,9 +52,11 @@ export function setupCodeFolding(code, { onViewChange, getDocumentId }) {
       height = parseFloat(style.lineHeight) || 24;
     ctx.font = style.fontWeight + ' ' + style.fontSize + ' ' + style.fontFamily;
     layer.replaceChildren();
+    const scroll = code.scrollTop,
+      viewport = code.clientHeight;
     model.rows.forEach((row, index) => {
-      const top = index * height - code.scrollTop;
-      if (!row.range || top < -height || top > code.clientHeight) return;
+      const top = index * height - scroll;
+      if (!row.range || top < -height || top > viewport) return;
       const left =
         ctx.measureText(row.text.replaceAll('\t', '    ')).width +
         (parseFloat(style.letterSpacing) || 0) * row.text.length +
@@ -257,8 +259,10 @@ export function setupCodeFolding(code, { onViewChange, getDocumentId }) {
           keep?.start,
         );
       keep ||= selection();
-      paint(keep);
-      selectSource(keep.start, keep.end);
+      if (projected !== model.view || model.collapsed.size) {
+        paint(keep);
+        selectSource(keep.start, keep.end);
+      }
       nativeEdit = false;
     },
     true,
