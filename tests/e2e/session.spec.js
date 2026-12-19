@@ -42,26 +42,66 @@ test('10 ms wall clock and reset', async ({ page: p }) => {
   await p.click('#resetBtn');
   await expect(p.locator('#scanMetric')).toHaveText('0');
 });
-test('tabs retain breakpoints, diagnostics use current document',async({page:p})=>{
- await p.click('#toggleSidebar');
- await p.click('#gutter [data-line="6"]');
- await p.click('#newUdtBtn');
- await expect(p.locator('.docTab')).toHaveCount(2);
- await p.locator('.docTab button').first().click();
- await expect(p.locator('#breakpointCount')).toContainText('1 punkt');
- await p.fill('#code',counter.replace('+ 1','+'));
- await expect(p.locator('#compileStatus')).toContainText('Błąd');
- await p.click('[data-panel="issues"]');
- await expect(p.locator('#issuesPanel')).toContainText('6:');
- await p.keyboard.press('Control+Shift+f');
- await p.fill('.quick input','Counter');
- await expect(p.locator('.quick section button')).toHaveCount(1);
+test('tabs retain breakpoints, diagnostics use current document', async ({ page: p }) => {
+  await p.click('#toggleSidebar');
+  await p.click('#gutter [data-line="6"]');
+  await p.click('#newUdtBtn');
+  await expect(p.locator('.docTab')).toHaveCount(2);
+  await p.locator('.docTab button').first().click();
+  await expect(p.locator('#breakpointCount')).toContainText('1 punkt');
+  await p.fill('#code', counter.replace('+ 1', '+'));
+  await expect(p.locator('#compileStatus')).toContainText('Błąd');
+  await p.click('[data-panel="issues"]');
+  await expect(p.locator('#issuesPanel')).toContainText('6:');
+  await p.keyboard.press('Control+Shift+f');
+  await p.fill('.quick[open] input', 'Counter');
+  await expect(p.locator('.quick section button')).toHaveCount(1);
 });
-test('laptop layout and theme',async({page:p})=>{
- await p.click('#toggleSidebar');await p.click('#toggleBottom');await p.click('#uiTheme');
- for(const width of [1366,1280,1024]){
- await p.setViewportSize({width,height:768});
- expect((await p.locator('#code').boundingBox()).height).toBeGreaterThan(360);
- expect(await p.evaluate(()=>document.documentElement.scrollWidth)).toBe(width);
- }
+test('laptop layout and theme', async ({ page: p }) => {
+  await p.click('#toggleSidebar');
+  await p.click('#toggleBottom');
+  await p.click('#uiTheme');
+  for (const width of [1366, 1280, 1024]) {
+    await p.setViewportSize({ width, height: 768 });
+    expect((await p.locator('#code').boundingBox()).height).toBeGreaterThan(360);
+    expect(await p.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+  }
+});
+test('worker scenario assertions and local scenario storage', async ({ page: p }) => {
+  await p.click('[data-panel="tests"]');
+  const json = '[{"cycles":3,"expect":{"#n":3}}]';
+  await p.fill('#scenario', json);
+  await p.click('#exercise');
+  await expect(p.locator('#testResult')).toContainText('OK · cykle 3');
+  await expect(p.locator('#scanMetric')).toHaveText('0');
+  await p.click('#saveTest');
+  await expect(p.locator('#toast')).toContainText('Zapisano test');
+  await p.fill('#scenario', '[]');
+  await p.click('#loadTest');
+  await expect(p.locator('#scenario')).toHaveValue(json);
+});
+test('conditional breakpoint and force', async ({ page: p }) => {
+  await p.click('#gutter [data-line="6"]', { button: 'right' });
+  await p.fill('#conditionInput', '#n = 2');
+  await p.press('#conditionInput', 'Enter');
+  await p.click('#runBtn');
+  await expect(p.locator('#scanMetric')).toHaveText('2');
+  await expect(p.locator('#livePill')).toContainText('PAUZA');
+  await p.click('#variables [data-force]');
+  await p.click('#scanBtn');
+  expect(await p.evaluate(() => window.SCLLab.machine.locals.n)).toBe(2);
+  await p.click('#release');
+  await p.click('#scanBtn');
+  expect(await p.evaluate(() => window.SCLLab.machine.locals.n)).toBe(3);
+});
+test('worker accepts live edits, pause preserves last confirmed scan', async ({ page: p }) => {
+  await p.fill('#code', 'VAR_INPUT x: BOOL; END_VAR VAR_OUTPUT y:BOOL; END_VAR BEGIN #y:=#x;');
+  await p.click('#runBtn');
+  await expect.poll(() => p.evaluate(() => window.SCLLab.machine.scans)).toBeGreaterThan(1);
+  await p.locator('#variables [data-toggle]').first().click();
+  await expect.poll(() => p.evaluate(() => window.SCLLab.machine.locals.y)).toBe(true);
+  await p.click('#runBtn');
+  const n = await p.evaluate(() => window.SCLLab.machine.scans);
+  await p.waitForTimeout(120);
+  expect(await p.evaluate(() => window.SCLLab.machine.scans)).toBe(n);
 });

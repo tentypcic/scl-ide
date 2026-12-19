@@ -179,6 +179,10 @@
                 <span>⌄</span>
               </summary>
               <div class="tool-popover">
+                <label>
+                  <input id="background" type="checkbox" checked />
+                  RUN w tle
+                </label>
                 <label class="auto-format-label">
                   <input type="checkbox" id="autoFormat" />
                   Autoformat przy zapisie / wklejaniu
@@ -312,6 +316,8 @@
                 ›_ Konsola
                 <span id="logCount">0</span>
               </button>
+              <button role="tab" class="panel-tab" data-panel="debug">Debug</button>
+              <button role="tab" class="panel-tab" data-panel="tests">Testy</button>
             </div>
             <button
               id="collapsePanel"
@@ -322,6 +328,40 @@
               ⌃
             </button>
           </div>
+          <div id="debugPanel" class="panel-content hidden">
+            <div class="labTools">
+              <strong>Punkty przerwania</strong>
+              <span>PPM na numerze linii ustawia warunek</span>
+            </div>
+            <div id="breakList"></div>
+            <p id="stack"></p>
+            <div class="labTools">
+              <strong>Wymuszenia symulatora</strong>
+              <button id="release">Zwolnij wszystkie</button>
+            </div>
+            <div id="forceList"></div>
+          </div>
+          <div id="testsPanel" class="panel-content hidden">
+            <div class="labTools">
+              <button id="exercise">Uruchom test</button>
+              <button id="cancelTest">Przerwij</button>
+              <button id="saveTest">Zapisz test</button>
+              <button id="loadTest">Wczytaj test</button>
+              <output id="testResult">Osobna instancja · JSON</output>
+            </div>
+            <textarea id="scenario" aria-label="Scenariusz testowy JSON" spellcheck="false">
+[{"set": {}, "cycles": 10, "expect": {}}]</textarea>
+          </div>
+          <dialog id="condition" class="quick">
+            <form>
+              <label>
+                Warunek BOOL
+                <input id="conditionInput" placeholder="#Krok = 20" />
+              </label>
+              <button>Zapisz</button>
+              <button type="button" id="cancelCondition">Anuluj</button>
+            </form>
+          </dialog>
           <div id="issuesPanel" class="panel-content hidden">Brak błędów składni.</div>
           <div id="ioPanel" class="panel-content io-panel">
             <div class="io-top">
@@ -362,6 +402,7 @@
           </div>
           <div id="tracePanel" class="panel-content trace-panel hidden">
             <div class="trace-heading">
+              <output id="cursorDelta">Kliknij wykres, aby ustawić A i B</output>
               <div>
                 <strong>Przebiegi sygnałów</strong>
                 <small>Próbkowanie po każdym cyklu PLC · ostatnie 160 cykli</small>
@@ -443,6 +484,11 @@
             <input id="variableFilter" placeholder="Szukaj zmiennej…" aria-label="Szukaj zmiennej" />
           </div>
           <div class="var-head">
+            <select aria-label="System liczbowy" id="radix">
+              <option value="10">DEC</option>
+              <option value="16">HEX</option>
+              <option value="2">BIN</option>
+            </select>
             <span>NAZWA / TYP</span>
             <span>WARTOŚĆ</span>
           </div>
@@ -450,6 +496,11 @@
           <div id="variables" class="variables"></div>
         </div>
         <div id="watchesView" class="inspect-view hidden">
+          <select aria-label="Tabela obserwacji" id="watchTable">
+            <option>Tabela 1</option>
+            <option>Tabela 2</option>
+            <option>Tabela 3</option>
+          </select>
           <form id="watchForm" class="watch-form">
             <input
               id="watchInput"

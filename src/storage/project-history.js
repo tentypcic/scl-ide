@@ -1,3 +1,21 @@
+import { condition } from '../runtime/diagnostics.js';
+function validCondition(pair) {
+  if (
+    !Array.isArray(pair) ||
+    pair.length !== 2 ||
+    !Number.isInteger(pair[0]) ||
+    pair[0] < 1 ||
+    typeof pair[1] !== 'string' ||
+    pair[1].length > 4096
+  )
+    return false;
+  try {
+    condition(pair[1]);
+    return true;
+  } catch {
+    return false;
+  }
+}
 // Whole-workspace snapshots. One localStorage write commits the current project
 // and its recovery points together; legacy v3 data remains untouched.
 export const HISTORY_KEY = 'scl-lab-history-v1';
@@ -57,6 +75,15 @@ export function validateProject(value) {
       Object.values(value.fileSessions).some(
         (x) =>
           !record(x) ||
+          (x.tables !== undefined &&
+            (!Array.isArray(x.tables) ||
+              x.tables.length !== 3 ||
+              x.tables.some(
+                (t) => !Array.isArray(t) || t.length > 20 || t.some((w) => typeof w !== 'string'),
+              ))) ||
+          (x.table !== undefined && ![0, 1, 2].includes(x.table)) ||
+          (x.conditions !== undefined &&
+            (!Array.isArray(x.conditions) || !x.conditions.every(validCondition))) ||
           !Array.isArray(x.watches) ||
           x.watches.some((w) => typeof w !== 'string') ||
           !Array.isArray(x.breakpoints) ||
