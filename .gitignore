@@ -10,3 +10,6 @@ backups/
 *.zip
 *.tar.gz
 .DS_Store
+dist/
+test-results/
+playwright-report/

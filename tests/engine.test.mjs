@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import {compile,Machine,Parser,MagnetPlant,globalsFromJSON} from '../dist/engine.js';
+import {compile,Machine,Parser,MagnetPlant,globalsFromJSON} from '../src/core/engine.js';
 const wrap=(decl,body)=>`FUNCTION_BLOCK "Test"\n${decl}\nBEGIN\n${body}\nEND_FUNCTION_BLOCK`;
 test('persistent variables and VAR_TEMP',()=>{const m=compile(wrap('VAR x:INT; END_VAR VAR_TEMP t:INT; END_VAR','#x := #x + 1; #t := #t + 1;'));m.scan();m.scan();assert.equal(m.locals.x,2);assert.equal(m.locals.t,1);});
 test('IF/ELSIF and CASE ranges',()=>{let m=compile(wrap('VAR x:INT:=3;y:INT; END_VAR','IF #x=1 THEN #y:=1; ELSIF #x=3 THEN #y:=7; ELSE #y:=8; END_IF; CASE #y OF 1,2: #x:=10; 6..9: #x:=20; ELSE #x:=30; END_CASE;'));m.scan();assert.equal(m.locals.x,20);});

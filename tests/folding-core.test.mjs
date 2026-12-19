@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {FoldDocument, foldRanges, maskSCL} from '../dist/folding-core.js';
-import {compile} from '../dist/engine.js';
-import {declarationSections} from '../dist/language-catalog.js';
+import {FoldDocument, foldRanges, maskSCL} from '../src/editor/folding-core.js';
+import {compile} from '../src/core/engine.js';
+import {declarationSections} from '../src/core/language-catalog.js';
 
 const nested = 'REGION Main\nIF #a THEN\nFOR #i := 1 TO 2 DO\n#x := #x + 1;\nEND_FOR;\nELSE\n#x := 5;\nEND_IF;\nEND_REGION\n#y := #x;';
 test('nested IF/FOR/REGION ranges are matched independently, with ELSE inside IF', () => {

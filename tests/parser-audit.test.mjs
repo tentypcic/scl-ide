@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {compile, Parser, SclError, lex, globalsFromJSON} from '../dist/engine.js';
-import {collectSymbols} from '../dist/assist-core.js';
+import {compile, Parser, SclError, lex, globalsFromJSON} from '../src/core/engine.js';
+import {collectSymbols} from '../src/editor/assist-core.js';
 
 const wrap = (decl, body) => `FUNCTION_BLOCK "Audit"\n${decl}\nBEGIN\n${body}\nEND_FUNCTION_BLOCK`;
 const errorOf = source => {try {new Parser(source).parse();} catch (error) {assert.ok(error instanceof SclError, error.stack); return error;} assert.fail('Expected a syntax error');};

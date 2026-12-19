@@ -1,5 +1,5 @@
 import test from 'node:test';import assert from 'node:assert/strict';
-import {collectSymbols,suggestions,expandSnippet,snippets,signatureAt} from '../dist/assist-core.js';
+import {collectSymbols,suggestions,expandSnippet,snippets,signatureAt} from '../src/editor/assist-core.js';
 const source='FUNCTION_BLOCK "Test"\nVAR_INPUT\nStart:BOOL; Stop:BOOL;\nEND_VAR\nVAR\nTimer:TON_TIME; Dane:ARRAY[1..3] OF STRUCT On:BOOL; Pozycja:REAL; END_STRUCT;\nEND_VAR\nBEGIN\n';
 const symbols=collectSymbols(source+'#Sta');
 test('completion reads declarations even when body is unfinished',()=>{const s=source+'#Sta';const r=suggestions(s,s.length,symbols);assert.deepEqual(r.items.map(i=>i.label),['#Start']);assert.equal(s.slice(r.start,r.end),'#Sta');});

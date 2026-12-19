@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {compile, Parser} from '../dist/engine.js';
+import {compile, Parser} from '../src/core/engine.js';
 const wrap=body=>'FUNCTION_BLOCK "Test"\nVAR x:INT; y:INT; i:INT; END_VAR\nBEGIN\n'+body+'\nEND_FUNCTION_BLOCK';
 for(const [name,body,expected] of [
  ['nested CASE','CASE #x OF 0: CASE #x OF 0: #y:=7; ELSE #y:=99; END_CASE; 1: #y:=88; END_CASE;',7],

@@ -22,10 +22,12 @@ This interpreter executes a documented subset. It does not compile PLC machine c
 
 ## 🚀 Getting Started
 
-Node.js 22+ for tests; Python 3 or another static server for the app. No package installation or build step.
+Node.js 22.14+ and npm.
 
 ```sh
+npm ci
 npm test
+npm run build
 python3 -m http.server 8080 --directory dist
 ```
 
@@ -37,7 +39,7 @@ Programs stay in browser storage for the current origin. No device or GitHub syn
 
 ## 🧪 Tests and Limits
 
-**169 tests pass** in this change, checked on 3 November 2026. The original 44-test baseline is historical. Tests cover interpreter behaviour, parser errors, completion, folding, history, failed writes, live inputs and workspace controls.
+Tests cover interpreter behaviour, parser errors, completion, folding, history, failed writes, live inputs and workspace controls.
 
 One block/instance executes. User FC/FB calls, PLC DB-source resolution, hardware, Motion Control, communication and safety instructions remain unsupported. Numeric semantics are incomplete; timers use simulation time. The parser stops at its first error. TIA Portal / PLCSIM remain the reference.
 

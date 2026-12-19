@@ -1,19 +1,19 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {compile,Parser,SclError} from '../dist/engine.js';
-import {collectSymbols,suggestions,snippets,expandSnippet} from '../dist/assist-core.js';
-import {ioSignals,insertDeclaration} from '../dist/source-tools.js';
-import {foldRanges} from '../dist/folding-core.js';
-import {formatSCL} from '../dist/formatter.js';
-import {ProjectHistory} from '../dist/project-history.js';
+import {compile,Parser,SclError} from '../src/core/engine.js';
+import {collectSymbols,suggestions,snippets,expandSnippet} from '../src/editor/assist-core.js';
+import {ioSignals,insertDeclaration} from '../src/editor/source-tools.js';
+import {foldRanges} from '../src/editor/folding-core.js';
+import {formatSCL} from '../src/editor/formatter.js';
+import {ProjectHistory} from '../src/storage/project-history.js';
 
 const type=(name,fields)=>`TYPE "${name}"\nVERSION : 1.0\nSTRUCT\n${fields}\nEND_STRUCT;\nEND_TYPE\n`;
 const beamType=type('UDT_BelkaCisnienie','CzujnikCisnieniaZbiornik : REAL;');
 const positionType=type('UDT_WybranaBelka','Pozycja : REAL;');
 const typeSources=[{id:'pressure',name:'Pressure.scl',source:beamType},{id:'position',name:'Position.scl',source:positionType}];
 const fb=readFileSync(new URL('fixtures/St1_WyborBelkiDoPompowania.scl',import.meta.url),'utf8');
-const screenshotTypes=readFileSync(new URL('../dist/UDT_Belki.scl',import.meta.url),'utf8');
+const screenshotTypes=readFileSync(new URL('../public/UDT_Belki.scl',import.meta.url),'utf8');
 const variable='VAR_INPUT Belki : ARRAY[0..10] OF "UDT_BelkaCisnienie"; END_VAR\n';
 
 test('UDTs before/after a block, quoted/unquoted names, versions and attributes',()=>{

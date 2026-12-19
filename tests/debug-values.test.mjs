@@ -1,4 +1,4 @@
-import test from 'node:test';import assert from 'node:assert/strict';import {compile} from '../dist/engine.js';import {debugView} from '../dist/debug-values.js';
+import test from 'node:test';import assert from 'node:assert/strict';import {compile} from '../src/core/engine.js';import {debugView} from '../src/runtime/debug-values.js';
 function machine(body,decl='VAR x:INT; y:INT; END_VAR'){const m=compile(decl+'\nBEGIN\n'+body);m.debugEnabled=true;return m;}
 test('snapshot is taken at line execution, not re-read after later writes',()=>{const m=machine('#x:=1;\n#y:=#x;\n#x:=9;');m.scan();assert.equal(m.debugCompleted.get(3).values[0].value,1);assert.equal(m.debugCompleted.get(4).values.find(v=>v.path==='#x').value,1);assert.equal(m.locals.x,9);});
 test('Run uses only completed scan, pause adds current instruction samples',()=>{const m=machine('#x:=#x+1;\n#y:=#x;');m.step();assert.equal(debugView(m,true).size,0);assert.equal(debugView(m,false).get(3).values[0].value,1);m.scan();assert.equal(debugView(m,true).get(3).values[0].value,1);m.step();assert.equal(debugView(m,true).get(3).values[0].value,1);assert.equal(debugView(m,false).get(3).values[0].value,2);});

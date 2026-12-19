@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {setupCodeFolding} from '../dist/code-folding.js';
+import {setupCodeFolding} from '../src/editor/code-folding.js';
 
 class Element extends EventTarget {
   constructor() {super(); this.style = {}; this.children = [];}

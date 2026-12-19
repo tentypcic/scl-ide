@@ -1,4 +1,4 @@
-import test from 'node:test';import assert from 'node:assert/strict';import {compile} from '../dist/engine.js';import {formatSCL} from '../dist/formatter.js';
+import test from 'node:test';import assert from 'node:assert/strict';import {compile} from '../src/core/engine.js';import {formatSCL} from '../src/editor/formatter.js';
 function run(body,decl='VAR s:STRING[100]; n:INT; w:WORD; r:REAL; END_VAR'){const m=compile(decl+'\nBEGIN\n'+body);m.scan();return m.locals;}
 test('string functions with named parameters and Siemens positions',()=>{let v=run("#s:=MID(IN:='abcdef',L:=3,P:=2); #n:=FIND('abcdef','cd');");assert.equal(v.s,'bcd');assert.equal(v.n,3);assert.equal(run("#s:=REPLACE('abcdef','XYZ',2,3);").s,'abXYZef');assert.equal(run("#s:=INSERT('ab','XY',1);").s,'aXYb');assert.equal(run("#s:=DELETE('abcdef',2,3);").s,'abef');assert.equal(run("#s:=RIGHT('abc',0);").s,'');});
 test('word shifts and rotate do not use signed JS results',()=>{assert.equal(run('#w:=ROL(IN:=WORD#16#8001,N:=1);').w,3);assert.equal(run('#w:=SHL(WORD#16#FFFF,16);').w,0);assert.equal(run('#w:=ROR(WORD#1,1);').w,32768);});
