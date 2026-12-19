@@ -1,4 +1,4 @@
-import { snapshotRefs } from '../runtime/debug-values.js';
+import { snapshotRefs, hasCall } from '../runtime/debug-values.js';
 import { primitiveTypes, timerTypes, declarationSections } from './language-catalog.js';
 export { supportedTypes, declarationSections, languageKeywords } from './language-catalog.js';
 import { supportsStandard, callStandard, standardSignatures } from './standard-functions.js';
@@ -385,7 +385,7 @@ export class Parser {
     }
     return this.typeDefinitions;
   }
-  parse() {
+  parse(raw = false, blocks = raw ? undefined : projectBlocks(this.typeSources)) {
     this.definitions();
     let blockEnd = null;
     if (this.is('FUNCTION_BLOCK') || this.is('FUNCTION') || this.is('ORGANIZATION_BLOCK')) {
@@ -433,19 +433,18 @@ export class Parser {
       if (seen.has(key)) throw new SclError('Zmienna zadeklarowana dwukrotnie: ' + d.name, d.tok);
       seen.add(key);
     }
-    return resolveProgramTypes(
-      {
-        body,
-        decls: this.decls,
-        name: this.name,
-        returnType: this.returnType,
-        typeDefinitions: this.typeDefinitions,
-        definitionOnly:
-          !blockEnd && this.typeDefinitions.length > 0 && this.decls.length === 0 && body.length === 0,
-        sourceLines: this.tokens.at(-1).line,
-      },
-      this.typeSources,
-    );
+    const program = {
+      blocks,
+      body,
+      decls: this.decls,
+      name: this.name,
+      returnType: this.returnType,
+      typeDefinitions: this.typeDefinitions,
+      definitionOnly:
+        !blockEnd && this.typeDefinitions.length > 0 && this.decls.length === 0 && body.length === 0,
+      sourceLines: this.tokens.at(-1).line,
+    };
+    return raw ? program : resolveProgramTypes(program, this.typeSources);
   }
   block(stops, caseBody = false) {
     if (++this.depth > 80) {
@@ -721,6 +720,27 @@ export function resolveProgramTypes(program, sources = []) {
     failDepth(depth, tok);
     const key = name.toLowerCase(),
       definition = registry.get(key);
+    if (!definition && program.blocks) {
+      const fb = program.blocks.raw(name, 'FUNCTION_BLOCK', tok);
+      if (fb) {
+        if (visiting.has(key)) throw new SclError('Cykliczna instancja FB: ' + name, tok);
+        if (resolved.has(key)) return resolved.get(key);
+        visiting.add(key);
+        const type = visit(
+          {
+            kind: 'struct',
+            fbName: fb.name,
+            udtName: fb.name,
+            fields: fb.decls.filter((d) => d.section !== 'VAR_TEMP'),
+          },
+          depth + 1,
+          tok,
+        );
+        visiting.delete(key);
+        resolved.set(key, type);
+        return type;
+      }
+    }
     if (!definition)
       throw new SclError(
         'Nieznany typ UDT ' +
@@ -774,7 +794,7 @@ export function resolveProgramTypes(program, sources = []) {
   // Resolve every definition, including unused ones, to diagnose malformed UDTs.
   for (const d of registry.values()) named(d.name, d.tok, 0);
   const types = Object.create(null);
-  for (const [key, type] of resolved) types[registry.get(key).name] = type;
+  for (const [key, type] of resolved) types[registry.get(key)?.name || type.fbName] = type;
   return {
     ...program,
     types,
@@ -939,10 +959,10 @@ for (const n of [
 export const supportedFunctions = [...mathFns, ...Object.keys(standardSignatures)].sort();
 const timerFields = new Set(['IN', 'PT', 'Q', 'ET', 'CLK']);
 export class Machine {
-  constructor(program, { globals, dt = 20, maxOps = 50000, onDebug } = {}) {
+  constructor(program, { globals, dt = 20, maxOps = 50000, shared = false, onDebug } = {}) {
     this.program = program;
     this.onDebug = onDebug;
-    this.globals = globals ? clone(globals) : defaultGlobals();
+    this.globals = shared ? globals : globals ? clone(globals) : defaultGlobals();
     this.locals = Object.create(null);
     this.schemas = Object.create(null);
     this.sections = Object.create(null);
@@ -971,6 +991,7 @@ export class Machine {
     for (const d of program.decls)
       if (d.init) this.locals[d.name] = coerce(this.eval(d.init).v, d.type, d.tok);
     this.initial = clone(this.locals);
+    this.ready = true;
     this.validate();
   }
   resolve(ref) {
@@ -1123,6 +1144,8 @@ export class Machine {
     throw new SclError('Nieobsługiwane wyrażenie.', e.tok);
   }
   functionCall(e) {
+    const result = invoke(this, e, true);
+    if (result) return result;
     let name = e.target.root.toUpperCase();
     if (supportsStandard(name)) {
       try {
@@ -1345,7 +1368,11 @@ export class Machine {
           );
         for (const p of e.path) for (const ix of p.indices || []) expr(ix);
       } else if (e.k === 'func') {
-        if (!mathFns.has(e.target.root.toUpperCase()) && !supportsStandard(e.target.root.toUpperCase()))
+        if (
+          !this.program.blocks?.get(e.target.root, 'FUNCTION', e.tok) &&
+          !mathFns.has(e.target.root.toUpperCase()) &&
+          !supportsStandard(e.target.root.toUpperCase())
+        )
           throw new SclError('Nieobsługiwana funkcja: ' + e.target.root, e.tok);
         e.args.forEach((a) => expr(a.value));
       } else if (e.k === 'binary') {
@@ -1359,7 +1386,7 @@ export class Machine {
           expr(s.target);
           expr(s.value);
         } else if (s.k === 'call') {
-          expr(s.target);
+          if (!this.program.blocks?.get(s.target.root, 'FUNCTION', s.tok)) expr(s.target);
           s.args.forEach((a) => expr(a.value));
         } else if (s.k === 'if') {
           s.branches.forEach((x) => {
@@ -1423,7 +1450,7 @@ export class Machine {
           this.recordDebug(s.tok.line, [s.target, s.value]);
           break;
         case 'call':
-          this.timerCall(s);
+          if (!invoke(this, s, false)) this.timerCall(s);
           this.recordDebug(s.tok.line, [s.target, ...s.args.map((a) => a.value)]);
           break;
         case 'if': {
@@ -1500,6 +1527,7 @@ export class Machine {
   }
   beginScan() {
     this.ops = 0;
+    this.lastStack = null;
     this.debugPending = new Map();
     for (const d of this.program.decls)
       if (d.section === 'VAR_TEMP') {
@@ -1544,6 +1572,8 @@ export class Machine {
     let p = new Parser(text);
     const r = p.reference();
     p.need('EOF');
+    if (r.path.some((x) => x.indices?.some(hasCall)))
+      throw new SclError('Wywołania w indeksach podglądu są niedozwolone.');
     return r;
   }
   read(text) {
@@ -1558,9 +1588,187 @@ function roundEven(x) {
     f = x - floor;
   return f === 0.5 ? (floor % 2 === 0 ? floor : floor + 1) : Math.round(x);
 }
-export function compile(source, options) {
+// Linked sources keep their original token locations. Parse callable blocks
+// lazily so unfinished, unrelated programs do not prevent an active scan.
+function projectBlocks(sources, options) {
+  const entries = new Map(),
+    cache = new Map(),
+    databases = [];
+  const header =
+    /^(?:\s|\/\/[^\n]*(?:\n|$)|\(\*[\s\S]*?\*\)|\/\*[\s\S]*?\*\/|\{[^}]*\})*(FUNCTION_BLOCK|FUNCTION|DATA_BLOCK)\s+(?:"([^"]+)"|([\w\u00c0-\u024f]+))/i;
+  for (const entry of sources) {
+    const source = typeof entry === 'string' ? entry : entry.source;
+    const match = header.exec(source);
+    if (!match) continue;
+    const kind = match[1].toUpperCase(),
+      key = (match[2] || match[3]).toLowerCase();
+    const item = { kind, source, sourceId: entry.id, sourceName: entry.name };
+    if (kind === 'DATA_BLOCK') {
+      databases.push(item);
+      continue;
+    }
+    if (entries.has(key)) entries.set(key, null);
+    else entries.set(key, item);
+  }
+  const blocks = {
+    raw(name, kind, tok) {
+      const key = name.toLowerCase(),
+        item = entries.get(key);
+      if (item === null) throw new SclError('Niejednoznaczna nazwa bloku: ' + name, tok);
+      if (item?.kind !== kind) return;
+      if (!cache.has(key)) cache.set(key, new Parser(item.source, item).parse(true));
+      return cache.get(key);
+    },
+    get(name, kind, tok) {
+      const p = this.raw(name, kind, tok);
+      if (!p) return;
+      if (!p.linked) p.linked = resolveProgramTypes({ ...p, blocks }, sources);
+      return p.linked;
+    },
+    databases,
+  };
+  return blocks;
+}
+function parseDatabase(parser, blocks, sources) {
+  parser.need('DATA_BLOCK');
+  const tok = parser.ident();
+  if (parser.eat('VERSION')) {
+    parser.need(':');
+    parser.next();
+  }
+  parser.eat('NON_RETAIN');
+  parser.eat('RETAIN');
+  const fields = parser.eat('VAR');
+  const schema = fields ? { kind: 'struct', fields: parser.declarationList('field') } : parser.type();
+  if (fields) parser.need('END_VAR');
+  parser.eat(';');
+  parser.need('BEGIN');
+  parser.need('END_DATA_BLOCK');
+  parser.eat(';');
+  parser.need('EOF');
+  const resolved = resolveProgramTypes(
+    { blocks, body: [], decls: [{ name: tok.text, type: schema, tok }], typeDefinitions: [] },
+    sources,
+  );
+  const type = resolved.decls[0].type;
+  if (type.kind !== 'struct') throw new SclError('DB wymaga struktury lub typu FB.', tok);
+  return { tok, type, value: makeValue(type) };
+}
+function invoke(parent, call, expression) {
+  const { target, args, tok } = call,
+    blocks = parent.program.blocks;
+  let program =
+      !target.root.startsWith('#') &&
+      !target.tok.text.startsWith('#') &&
+      !target.path.length &&
+      blocks?.get(target.root, 'FUNCTION', tok),
+    instance;
+  if (!program && !expression && blocks) {
+    const key = findKey(target.global ? parent.globals : parent.locals, target.root);
+    if (key !== undefined) {
+      const type = target.global ? parent.globals[key].type : parent.schemas[key];
+      if (
+        type?.fbName ||
+        (target.path.length && !['TON', 'TOF', 'TP'].includes(target.path.at(-1)?.field?.toUpperCase()))
+      ) {
+        const resolved = parent.resolve(target);
+        if (resolved.type.fbName) {
+          program = blocks.get(resolved.type.fbName, 'FUNCTION_BLOCK', tok);
+          instance = resolved.obj[resolved.key];
+        }
+      }
+    }
+  }
+  if (!program) return null;
+  if (!parent.ready) throw new SclError('Wywołanie bloku w inicjalizatorze jest niedozwolone.', tok);
+  if (expression && !program.returnType) throw new SclError('FC nie zwraca wartości.', tok);
+  const stack = parent.frames || [parent.program.name];
+  if (stack.length >= 24 || stack.includes(program.name))
+    throw new SclError('Rekurencja lub przekroczony limit wywołań: ' + program.name, tok);
+  const bindings = [],
+    seen = new Set(),
+    pins = program.decls.filter((d) => ['VAR_INPUT', 'VAR_OUTPUT', 'VAR_IN_OUT'].includes(d.section));
+  const inputs = pins.filter((d) => d.section === 'VAR_INPUT');
+  for (const [i, a] of args.entries()) {
+    const d = a.name ? pins.find((d) => d.name.toLowerCase() === a.name.toLowerCase()) : inputs[i];
+    if (
+      !d ||
+      seen.has(d) ||
+      a.out !== (d.section === 'VAR_OUTPUT') ||
+      (d.section !== 'VAR_INPUT' && a.value.k !== 'ref')
+    )
+      throw new SclError('Nieprawidłowy parametr: ' + (a.name || i + 1), tok);
+    seen.add(d);
+    bindings.push([d, a]);
+  }
+  for (const d of pins)
+    if (
+      !seen.has(d) &&
+      (d.section === 'VAR_IN_OUT' || (!instance && d.section === 'VAR_INPUT' && !d.init))
+    )
+      throw new SclError('Brak parametru: ' + d.name, tok);
+  const child = new Machine(program, {
+    globals: parent.globals,
+    shared: true,
+    dt: parent.dt,
+    maxOps: parent.maxOps - parent.ops,
+  });
+  child.frames = [...stack, program.name];
+  parent.lastStack = child.frames;
+  child.now = parent.now;
+  if (instance) Object.assign(child.locals, instance);
+  for (const [d, a] of bindings) if (!a.out) child.input(d.name, parent.eval(a.value).v);
+  child.maxOps = parent.maxOps - parent.ops;
+  try {
+    child.scan();
+  } catch (e) {
+    e.message = program.name + ' → ' + e.message;
+    throw e;
+  }
+  parent.ops += child.ops;
+  if (child.lastStack) parent.lastStack = child.lastStack;
+  if (instance) for (const key of Object.keys(instance)) instance[key] = child.locals[key];
+  for (const [d, a] of bindings)
+    if (a.out || d.section === 'VAR_IN_OUT') parent.set(a.value, child.locals[d.name]);
+  return { v: child.locals[program.name], t: program.returnType?.name || 'VOID' };
+}
+
+export function compile(source, options = {}) {
   if (source.length > 1000000) throw new SclError('Program może mieć najwyżej 1 MB.');
-  return new Machine(new Parser(source, options).parse(), options);
+  const sources = options.typeSources || [],
+    blocks = projectBlocks(sources, options);
+  const parser = new Parser(source, options);
+  const globals = Object.assign(Object.create(null), options.globals || defaultGlobals());
+  const isDB = parser.is('DATA_BLOCK');
+  if (
+    parser.is('TYPE') &&
+    !parser.tokens.some((t) => ['FUNCTION', 'FUNCTION_BLOCK', 'ORGANIZATION_BLOCK'].includes(t.u))
+  )
+    return new Machine(parser.parse(), options);
+  const register = (db) => {
+    if (findKey(globals, db.tok.text) !== undefined)
+      throw new SclError('Powtórzona nazwa DB: ' + db.tok.text, db.tok);
+    globals[db.tok.text] = { type: db.type, value: db.value };
+  };
+  if (isDB) {
+    const db = parseDatabase(parser, blocks, sources);
+    register(db);
+    return new Machine(
+      {
+        definitionOnly: true,
+        decls: [],
+        types: { [db.tok.text]: db.type },
+        body: [],
+        name: db.tok.text,
+        blocks,
+      },
+      { ...options, globals },
+    );
+  }
+  for (const item of blocks.databases)
+    register(parseDatabase(new Parser(item.source, item), blocks, sources));
+  const program = parser.parse(false, blocks);
+  return new Machine(program, { ...options, globals });
 }
 export function globalsFromJSON(text) {
   const data = JSON.parse(text),

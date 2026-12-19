@@ -11,12 +11,19 @@ export function expressionRefs(expr, out = []) {
   else if (expr.k === 'func') for (const a of expr.args) expressionRefs(a.value, out);
   return out;
 }
+export function hasCall(e) {
+  if (!e) return false;
+  return (
+    e.k === 'func' || hasCall(e.a) || hasCall(e.b) || !!e.path?.some((x) => x.indices?.some(hasCall))
+  );
+}
 export function snapshotRefs(machine, expressions, limit = 4) {
   const values = [],
     seen = new Set();
   for (const expression of expressions) {
     for (const ref of expressionRefs(expression)) {
       try {
+        if (hasCall(ref)) continue;
         let resolved = machine.resolve(ref),
           v = resolved.obj[resolved.key],
           type = resolved.type;

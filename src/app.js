@@ -652,7 +652,7 @@ function ensure() {
     return false;
   }
   if (machine.program.definitionOnly) {
-    toast('To plik definicji UDT. Otwórz program FB, FC lub OB, aby uruchomić symulację.');
+    toast('To plik definicji UDT lub DB. Otwórz program FB, FC lub OB, aby uruchomić symulację.');
     return false;
   }
   return true;
@@ -744,6 +744,9 @@ function stepScan() {
 }
 function renderStatus() {
   const stale = !!(dirty || errorLine);
+  if (stale)
+    for (const id of ['runBtn', 'stepBtn', 'scanBtn', 'addVariableBtn', 'addIOBtn'])
+      $('#' + id).disabled = false;
   for (const id of ['variables', 'watches', 'ioInputs', 'ioOutputs', 'traceCanvas']) {
     const el = $('#' + id);
     el.inert = stale;
@@ -857,7 +860,7 @@ function renderInspector() {
   if (!machine) return;
   if (activeInspect === 'locals' && machine.program.definitionOnly) {
     $('#variables').innerHTML =
-      '<div class="empty-inspector">Typy UDT: ' +
+      '<div class="empty-inspector">Definicje: ' +
       Object.keys(machine.program.types).map(esc).join(', ') +
       '.<br>Otwórz FB, FC lub OB, aby ustawić zmienne i uruchomić symulację.</div>';
     return;
@@ -1005,7 +1008,7 @@ function drawTrace() {
   ctx.textAlign = 'left';
 }
 function renderAll() {
-  const definitionOnly = !!machine?.program.definitionOnly;
+  const definitionOnly = !dirty && !!machine?.program.definitionOnly;
   for (const id of ['runBtn', 'stepBtn', 'scanBtn', 'addVariableBtn', 'addIOBtn'])
     $('#' + id).disabled = definitionOnly;
   renderStatus();
@@ -1039,11 +1042,10 @@ function editValue(path, value) {
 function renderIO() {
   if (!machine) return;
   if (machine.program.definitionOnly) {
-    $('#ioCounts').textContent =
-      Object.keys(machine.program.types).length + ' typów UDT · definicje projektu';
+    $('#ioCounts').textContent = Object.keys(machine.program.types).length + ' · definicje projektu';
     $('#ioLimit').textContent = '';
     $('#ioInputs').innerHTML =
-      '<div class="io-empty">Ten plik definiuje typy danych. Użyj ich nazw w deklaracjach zmiennych programu.</div>';
+      '<div class="io-empty">Ten plik zawiera definicje projektu. Użyj ich nazw w deklaracjach zmiennych programu.</div>';
     $('#ioOutputs').innerHTML =
       '<div class="io-empty">Otwórz FB, FC lub OB, aby uruchomić symulację.</div>';
     return;

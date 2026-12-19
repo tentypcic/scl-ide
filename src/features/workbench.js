@@ -242,7 +242,7 @@ export function setupWorkbench({ get, open, go, add, rename, dirty, protect, toa
   });
   const types = document.createElement('div');
   types.className = 'types2';
-  for (const kind of ['OB','FB','FC']) types.append(button('+ ' + kind, () => add(kind)));
+  for (const kind of ['OB', 'FB', 'FC', 'DB']) types.append(button('+ ' + kind, () => add(kind)));
   $('#newBtn').after(types);
   let order = [],
     drag;
