@@ -1,3 +1,139 @@
+import { condition, sample } from './runtime/diagnostics.js';
+import { background } from './runtime/background.js';
+import { lab } from './features/lab.js';
+let runner = null,
+  forces = new Map(),
+  conditions = new Map(),
+  tables = [[], [], []],
+  table = 0,
+  cursors = [],
+  changes = new Map();
+const runtimeProject = () => ({
+  source: code.value,
+  typeSources: workspaceTypeSources(),
+  globals: $('#globalsJson').value,
+  dt: Number($('#dtSelect').value),
+});
+function clearRunner() {
+  runner?.close();
+  runner = null;
+}
+function applyForces() {
+  for (const [path, value] of forces) machine.write(path, value);
+}
+function saveTables() {
+  tables[table] = [...watches];
+  return tables;
+}
+function debugPanel() {
+  if (activePanel !== 'debug') return;
+  $('#stack').textContent =
+    'Ostatnie wywołanie · ' + (machine?.lastStack || [machine?.program.name || '—']).join(' → ');
+  $('#breakList').innerHTML =
+    [...breakpoints]
+      .map(
+        (n) =>
+          '<button data-break="' +
+          n +
+          '">L' +
+          n +
+          ' · ' +
+          esc(conditions.get(n)?.text || 'zawsze') +
+          '</button>',
+      )
+      .join(' ') || 'Brak punktów';
+  $('#forceList').innerHTML =
+    [...forces]
+      .map(
+        ([path, value]) =>
+          '<button data-release="' + esc(path) + '">' + esc(path) + ' = ' + esc(value) + ' ×</button>',
+      )
+      .join(' ') || 'Brak wymuszeń';
+}
+function configureDebug() {
+  lab({ project: runtimeProject, id: () => currentExample, toast });
+  $('#watchTable').onchange = (e) => {
+    saveTables();
+    table = e.target.selectedIndex;
+    watches = tables[table];
+    updateTraceSelect();
+    renderInspector();
+    persist();
+  };
+  $('#radix').onchange = renderInspector;
+  $('#release').onclick = () => {
+    forces.clear();
+    renderAll();
+    restartInterval();
+  };
+  $('#debugPanel').onclick = (e) => {
+    const b = e.target;
+    if (b.dataset.release) {
+      forces.delete(b.dataset.release);
+      renderAll();
+      restartInterval();
+    }
+    if (b.dataset.break) goLine(Number(b.dataset.break));
+  };
+  $('#background').onchange = restartInterval;
+  $('#enableDebugDirectives').addEventListener('change', restartInterval);
+  $('#gutter').oncontextmenu = (e) => {
+    const line = Number(e.target.closest('[data-line]')?.dataset.line);
+    if (!line) return;
+    e.preventDefault();
+    pause(false);
+    const dialog = $('#condition'),
+      input = $('#conditionInput');
+    input.value = conditions.get(line)?.text || '';
+    dialog.querySelector('form').onsubmit = (event) => {
+      event.preventDefault();
+      try {
+        const text = input.value.trim();
+        if (text.length > 4096) throw Error('Maksymalnie 4096 znaków.');
+        if (text) conditions.set(line, { text, expr: condition(text) });
+        else conditions.delete(line);
+        breakpoints.add(line);
+        dialog.close();
+        renderGutter();
+        setPanel('debug');
+        persist();
+      } catch (err) {
+        input.setCustomValidity(err.message);
+        input.reportValidity();
+      }
+    };
+    input.oninput = () => input.setCustomValidity('');
+    input.setCustomValidity('');
+    $('#cancelCondition').onclick = () => dialog.close();
+    dialog.showModal();
+    input.focus();
+  };
+  document.addEventListener('click', (e) => {
+    const path = e.target.closest('[data-force]')?.dataset.force;
+    if (!path || dirty || errorLine) return;
+    try {
+      if (forces.has(path)) forces.delete(path);
+      else forces.set(path, machine.read(path).v);
+      renderAll();
+      restartInterval();
+      debugPanel();
+    } catch (err) {
+      toast(err.message);
+    }
+  });
+  $('#traceCanvas').onclick = (e) => {
+    const key = $('#traceSelect').value,
+      data = history.filter((p) => Object.hasOwn(p.values, key));
+    if (data.length < 2) return;
+    const i = Math.round(
+      Math.min(1, Math.max(0, (e.offsetX - 40) / (e.currentTarget.clientWidth - 54))) *
+        (data.length - 1),
+    );
+    if (cursors.length === 2) cursors = [];
+    cursors.push(data[i]);
+    drawTrace();
+  };
+}
 import { setupWorkbench } from './features/workbench.js';
 let workbench,
   reviewTimer,
@@ -6,6 +142,9 @@ let workbench,
 let sessions = new Map();
 function rememberFile() {
   sessions.set(currentExample, {
+    tables: saveTables(),
+    table,
+    conditions: [...conditions].map(([line, c]) => [line, c.text]),
     watches: [...watches],
     breakpoints: [...breakpoints],
     position: code.selectionStart,
@@ -169,9 +308,11 @@ function setPanel(name) {
     b.classList.toggle('active', b.dataset.panel === name);
     b.setAttribute('aria-selected', String(b.dataset.panel === name));
   });
-  for (const n of ['io', 'trace', 'console', 'issues'])
+  for (const n of ['io', 'trace', 'console', 'issues', 'debug', 'tests'])
     $('#' + n + 'Panel').classList.toggle('hidden', n !== name);
+  if (name === 'tests') $('#testResult').textContent = 'Test · ' + filename;
   if (name === 'trace') drawTrace();
+  debugPanel();
 }
 function inspect(name) {
   activeInspect = name;
@@ -268,6 +409,14 @@ function sourceHash(source) {
   for (let i = 0; i < source.length; i++) h = Math.imul(h ^ source.charCodeAt(i), 16777619);
   return (h >>> 0).toString(16);
 }
+function restoreDebug(session) {
+  conditions = new Map();
+  tables = session?.tables || [[], [], []];
+  table = session?.table || 0;
+  $('#watchTable').selectedIndex = table;
+  for (const [line, text] of session?.conditions || [])
+    conditions.set(line, { text, expr: condition(text) });
+}
 function loadProject(p) {
   validateProject(p);
   importedEntries(p);
@@ -286,11 +435,13 @@ function loadProject(p) {
     drafts[target] = source;
     projectFiles[target] = p.projectFiles?.[id] || legacy?.file || 'Program.scl';
   }
+  restoreDebug(sessions.get(p.currentExample));
   const activeLegacy = legacyExamples[p.currentExample];
   if (activeLegacy && sourceHash(p.code) === activeLegacy.hash) {
     currentExample = 'user_default';
     filename = 'MojProgram.scl';
     code.value = drafts.user_default ?? blankSource;
+    restoreDebug();
     watches = [];
     breakpoints = new Set();
   } else {
@@ -580,15 +731,12 @@ function compileCode({ quiet = false } = {}) {
       typeSources: workspaceTypeSources(),
       dt: Number($('#dtSelect').value),
     });
+    forces.clear();
+    cursors = [];
+    changes.clear();
     machine.onScan = () => {
-      const values = {};
-      for (const w of watches) {
-        try {
-          const v = machine.read(w).v;
-          if (typeof v === 'boolean' || typeof v === 'number') values[w] = Number(v);
-        } catch {}
-      }
-      history.push({ time: machine.now, values });
+      applyForces();
+      history.push(sample(machine, watches));
       if (history.length > 160) history.shift();
     };
     history = [];
@@ -617,6 +765,7 @@ function handleError(e) {
     $('#fileName').textContent = filename;
     machine = null;
     dirty = true;
+    restoreDebug();
     watches = [];
     breakpoints.clear();
     expanded.clear();
@@ -661,6 +810,7 @@ function pause(announce = true) {
   const was = running;
   running = false;
   if (was && machine?.nextLine) editorFolding?.revealLine(machine.nextLine);
+  clearRunner();
   clearInterval(interval);
   interval = null;
   if (was && announce) log('Pauza. Pamięć i czas symulacji zachowane.');
@@ -680,24 +830,62 @@ function run() {
   renderStatus();
 }
 function restartInterval() {
+  clearRunner();
   clearInterval(interval);
   if (!running) return;
   const dt = machine.dt,
     speed = Number($('#speedSelect').value),
     period = Math.max(16, dt / speed),
     due = scanClock(dt, speed);
+  if (
+    $('#background').checked &&
+    !breakpoints.size &&
+    !machine.generator &&
+    !$('#enableDebugDirectives').checked
+  ) {
+    try {
+      runner = background(
+        machine,
+        runtimeProject(),
+        (samples) => {
+          history.push(...samples);
+          history = history.slice(-160);
+          if (Date.now() - renderTick > 75) {
+            renderAll();
+            renderTick = Date.now();
+          }
+        },
+        (err) => {
+          handleError(err);
+        },
+      );
+    } catch {
+      clearRunner();
+    }
+  }
   interval = setInterval(() => {
     try {
       const deadline = performance.now() + 8;
       const scansPerTick = due(performance.now());
+      if (runner) {
+        runner.advance(scansPerTick, watches, forces);
+        return;
+      }
       let steps = 0;
       for (let s = 0; s < scansPerTick && running; s++) {
         const initial = machine.scans;
         while (machine.scans === initial && running) {
-          if (!machine.generator) machine.beginScan();
+          if (!machine.generator) {
+            applyForces();
+            machine.beginScan();
+          }
           if (machine.scans !== initial) break;
           const line = machine.nextLine;
-          if (breakpoints.has(line) && skipBreakpoint !== line) {
+          if (
+            breakpoints.has(line) &&
+            skipBreakpoint !== line &&
+            (!conditions.has(line) || machine.bool(conditions.get(line).expr))
+          ) {
             pause(false);
             log('Punkt przerwania w linii ' + line + '.', 'info', line);
             goLine(line);
@@ -723,6 +911,7 @@ function stepInstruction() {
   pause(false);
   if (!ensure() || !flushEditedValues()) return;
   try {
+    applyForces();
     machine.step();
     errorLine = null;
     renderAll();
@@ -735,6 +924,7 @@ function stepScan() {
   pause(false);
   if (!ensure() || !flushEditedValues()) return;
   try {
+    applyForces();
     machine.scan();
     errorLine = null;
     renderAll();
@@ -803,9 +993,24 @@ function valueControl(path, type, value) {
   const kind = type.name || type.kind;
   if (type.kind !== 'scalar')
     return `<button class="expand-button" data-expand="${esc(path)}">${expanded.has(path) ? '▾' : '▸'}</button>`;
+  const lock =
+    '<button class="force ' +
+    (forces.has(path) ? 'forced' : '') +
+    '" data-force="' +
+    esc(path) +
+    '" title="Utrzymaj wartość na granicy cyklu lub zwolnij">F</button>';
+  const base = Number($('#radix').value);
+  if (base !== 10 && typeof value === 'number' && Number.isInteger(value))
+    return lock + '<code title="' + value + '">' + value.toString(base).toUpperCase() + '</code>';
   if (kind === 'BOOL')
-    return `<button class="bool-toggle ${value ? 'on' : ''}" data-toggle="${esc(path)}" aria-label="Przełącz ${esc(path)}">${value ? 'TRUE' : 'FALSE'}</button>`;
-  return `<input class="value-input" aria-label="Wartość ${esc(path)}" data-value="${esc(path)}" data-type="${esc(kind)}" value="${esc(formatValue(value, kind))}" title="Enter zatwierdza, Escape anuluje">`;
+    return (
+      lock +
+      `<button class="bool-toggle ${value ? 'on' : ''}" data-toggle="${esc(path)}" aria-label="Przełącz ${esc(path)}">${value ? 'TRUE' : 'FALSE'}</button>`
+    );
+  return (
+    lock +
+    `<input class="value-input" aria-label="Wartość ${esc(path)}" data-value="${esc(path)}" data-type="${esc(kind)}" value="${esc(formatValue(value, kind))}" title="Enter zatwierdza, Escape anuluje">`
+  );
 }
 function renderRow(name, type, value, path, depth = 0) {
   let children = '';
@@ -854,7 +1059,9 @@ function renderRow(name, type, value, path, depth = 0) {
     (type.kind === 'array'
       ? 'ARRAY [' + type.dims.map((d) => d.join('..')).join(',') + ']'
       : type.name || 'STRUCT');
-  return `<div class="var-row"><div class="var-left" ${type.kind !== 'scalar' ? `data-expand="${esc(path)}"` : ''} title="${esc(path)}"><span class="var-name">${esc(name)}</span><div class="var-type">${esc(typeLabel)}</div></div><div class="var-value"><button class="watch-add" data-watch="${esc(path)}" title="Dodaj do obserwowanych" aria-label="Obserwuj ${esc(path)}">＋</button>${valueControl(path, type, value)}</div></div>${children ? '<div class="nested">' + children + '</div>' : ''}`;
+  const changed = type.kind === 'scalar' && changes.has(path) && changes.get(path) !== value;
+  if (type.kind === 'scalar') changes.set(path, value);
+  return `<div class="var-row ${changed ? 'changed' : ''}"><div class="var-left" ${type.kind !== 'scalar' ? `data-expand="${esc(path)}"` : ''} title="${esc(path)}"><span class="var-name">${esc(name)}</span><div class="var-type">${esc(typeLabel)}</div></div><div class="var-value"><button class="watch-add" data-watch="${esc(path)}" title="Dodaj do obserwowanych" aria-label="Obserwuj ${esc(path)}">＋</button>${valueControl(path, type, value)}</div></div>${children ? '<div class="nested">' + children + '</div>' : ''}`;
 }
 function renderInspector() {
   if (!machine) return;
@@ -1006,6 +1213,25 @@ function drawTrace() {
   ctx.textAlign = 'right';
   ctx.fillText((data.at(-1).time / 1000).toFixed(2) + ' s', right, 156);
   ctx.textAlign = 'left';
+  cursors = cursors.filter((p) => data.includes(p));
+  for (const [n, p] of cursors.entries()) {
+    const px = x(data.indexOf(p));
+    ctx.strokeStyle = n ? '#e7af45' : '#49beb2';
+    ctx.beginPath();
+    ctx.moveTo(px, top);
+    ctx.lineTo(px, bottom);
+    ctx.stroke();
+    ctx.fillText(n ? 'B' : 'A', px + 2, top + 7);
+  }
+  $('#cursorDelta').textContent =
+    cursors.length === 2
+      ? 'Δt ' +
+        (cursors[1].time - cursors[0].time) +
+        ' ms · Δy ' +
+        Number((cursors[1].values[key] - cursors[0].values[key]).toFixed(5))
+      : cursors.length
+        ? 'A · ' + cursors[0].time + ' ms'
+        : 'Kliknij wykres · A / B';
 }
 function renderAll() {
   const definitionOnly = !dirty && !!machine?.program.definitionOnly;
@@ -1013,6 +1239,7 @@ function renderAll() {
     $('#' + id).disabled = definitionOnly;
   renderStatus();
   renderInspector();
+  debugPanel();
   renderIO();
   renderGutter();
   drawTrace();
@@ -1199,6 +1426,7 @@ function deleteProgram(id) {
       drafts[currentExample] = code.value;
       projectFiles[currentExample] = filename;
     }
+    restoreDebug();
     watches = [];
     breakpoints.clear();
     $('#fileName').textContent = filename;
@@ -1336,6 +1564,7 @@ function newProgram(kind = 'program') {
     projectFiles[currentExample] = filename;
   }
   drafts[currentExample] = code.value;
+  restoreDebug();
   watches = [];
   breakpoints.clear();
   expanded.clear();
@@ -1368,6 +1597,7 @@ function openUserProject(id) {
   filename = projectFiles[id] || 'Program.scl';
   code.value = drafts[id] ?? blankSource;
   const session = sessions.get(id);
+  restoreDebug(session);
   watches = session?.watches.slice() || [];
   breakpoints = new Set(session?.breakpoints || []);
   expanded.clear();
@@ -1384,6 +1614,7 @@ function openUserProject(id) {
 }
 
 function wire() {
+  configureDebug();
   setupAssist(code);
   setupHistoryPanel({
     getProject: currentProject,
@@ -1474,8 +1705,12 @@ function wire() {
     let b = e.target.closest('[data-line]');
     if (!b) return;
     let n = Number(b.dataset.line);
-    if (breakpoints.has(n)) breakpoints.delete(n);
-    else breakpoints.add(n);
+    if (breakpoints.has(n)) {
+      breakpoints.delete(n);
+      conditions.delete(n);
+    } else breakpoints.add(n);
+    restartInterval();
+    debugPanel();
     renderGutter();
     persist();
   });
@@ -1660,7 +1895,10 @@ function wire() {
     $('#compileStatus').innerHTML = '<i style="background:#e4bd78"></i> Dane DB zmienione';
   };
 
-  $('#traceSelect').onchange = drawTrace;
+  $('#traceSelect').onchange = () => {
+    cursors = [];
+    drawTrace();
+  };
   window.addEventListener('resize', drawTrace);
   window.addEventListener('scl-layout', () => {
     syncScroll();
@@ -1675,6 +1913,7 @@ function wire() {
     if (b) goLine(Number(b.dataset.line));
   };
   $('#clearBreakpoints').onclick = () => {
+    conditions.clear();
     breakpoints.clear();
     renderGutter();
     persist();
@@ -1722,6 +1961,7 @@ function wire() {
         projectFiles[currentExample] = filename;
         code.value = text;
         drafts[currentExample] = text;
+        restoreDebug();
         watches = [];
         breakpoints.clear();
       }
@@ -1802,6 +2042,7 @@ async function init() {
   const restored = restore();
   if (!restored) {
     code.value = blankSource;
+    restoreDebug();
     watches = [];
     drafts[currentExample] = code.value;
     projectFiles[currentExample] = filename;

@@ -382,3 +382,85 @@ body:has(#dirtyMark:not(:empty)) .chosen button:first-child:after {
     max-width: 80px;
   }
 }
+.panel-tabs [role='tablist'] {
+  overflow: auto;
+  white-space: nowrap;
+  scrollbar-width: thin;
+}
+.main-area .panel-tab {
+  font-size: 12px;
+  padding: 0 9px;
+  white-space: nowrap;
+}
+#debugPanel,
+#testsPanel {
+  overflow: auto;
+  padding: 12px;
+  color: var(--ui-muted);
+  font-size: 12px;
+}
+.labTools {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+.labTools strong {
+  color: var(--fg);
+}
+#debugPanel button,
+#testsPanel button,
+#watchTable,
+#radix,
+button.force {
+  background: var(--raised);
+  border: 1px solid var(--ui-line);
+  border-radius: 4px;
+  padding: 4px 7px;
+  color: var(--fg);
+  font-size: 11px;
+}
+#testsPanel #exercise {
+  color: var(--accent);
+}
+#scenario {
+  width: 100%;
+  height: 78px;
+  background: var(--surface);
+  color: var(--fg);
+  padding: 10px;
+  border: 1px solid var(--ui-line);
+  font: 13px var(--mono);
+}
+button.force {
+  padding: 3px 4px;
+  color: var(--ui-muted);
+}
+button.force.forced {
+  background: #98520e;
+  color: white;
+}
+.var-row.changed {
+  background: #34847744;
+}
+.var-value code {
+  overflow: auto;
+  max-width: 100px;
+}
+.var-row .var-value .value-input {
+  width: 72px;
+}
+#cursorDelta {
+  font: 11px var(--mono);
+  color: var(--accent);
+}
+#tracePanel {
+  overflow: auto;
+}
+#watchTable {
+  margin: 8px;
+}
+#condition input {
+  width: 100%;
+}
