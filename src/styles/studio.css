@@ -1,0 +1,384 @@
+:root {
+  --surface: #181e27;
+  --raised: #252e3b;
+  --fg: #dce5ef;
+  --accent: #69c1ff;
+  --rail: 46px;
+}
+:root[data-theme='light'] {
+  --surface: #f6f8fc;
+  --raised: #e3edf8;
+  --fg: #1a293b;
+  --accent: #055fa9;
+}
+body .topbar {
+  height: 48px;
+  min-height: 48px;
+  display: flex;
+  flex-flow: row nowrap;
+  gap: 14px;
+  padding: 0 12px;
+  background: var(--surface);
+  position: relative;
+  z-index: 20;
+}
+.topbar .toolbar {
+  display: flex;
+  flex-flow: row nowrap;
+  align-items: center;
+  min-height: 0;
+  height: 100%;
+  padding: 0;
+  gap: 14px;
+  background: none;
+  border: 0;
+  flex: 1;
+}
+.topbar .timing,
+.topbar .run-controls,
+.topbar .top-right {
+  flex-wrap: nowrap;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+  width: auto;
+}
+.topbar .run-controls .button,
+.topbar #compileBtn,
+.topbar #resetBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 30px;
+  font-size: 12px;
+  padding: 0 10px;
+  border-radius: 5px;
+}
+.topbar #compileBtn {
+  background: var(--raised);
+  color: var(--accent);
+  border: 1px solid var(--ui-line);
+}
+.topbar #stopBtn {
+  color: #e38d8d;
+}
+.topbar #stopBtn svg {
+  width: 13px;
+  fill: currentColor;
+}
+.topbar #resetBtn {
+  margin: 0;
+  border: 0;
+}
+.topbar .timing {
+  margin-left: auto;
+}
+.topbar .brand {
+  min-width: 104px;
+}
+.topbar .settings-menu summary {
+  font-size: 12px;
+  padding: 5px;
+}
+body .workspace {
+  height: calc(100dvh - 48px) !important;
+  width: calc(100% - var(--rail));
+  margin-left: var(--rail);
+  min-height: 0;
+}
+body > .layout-tools {
+  position: fixed;
+  inset: 48px auto 0 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  width: var(--rail);
+  background: var(--surface);
+  padding: 10px 0;
+  border-right: 1px solid var(--ui-line);
+}
+.layout-tools button,
+.layout-tools #historyBtn,
+.layout-tools #functionsBtn {
+  display: grid !important;
+  place-items: center;
+  flex: none;
+  color: var(--ui-muted);
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  border-radius: 6px;
+}
+.layout-tools button:last-child {
+  margin-top: auto;
+}
+.layout-tools #focusMode span {
+  display: none;
+}
+.layout-tools button:is(.selected, :hover),
+.layout-tools #historyBtn:hover,
+.layout-tools #functionsBtn:hover,
+.docTab:hover,
+.quick button:hover,
+.types2 button:hover {
+  background: var(--raised);
+  color: var(--accent);
+}
+body .workspace .main-area {
+  grid-template-rows: minmax(0, 1fr) var(--panel-height);
+}
+body.bottom-collapsed .workspace .main-area {
+  grid-template-rows: minmax(0, 1fr) 39px;
+}
+body.focus-mode .workspace .main-area {
+  grid-template-rows: minmax(0, 1fr) 0;
+}
+.main-area .editor-panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: 36px minmax(0, 1fr) 24px;
+  min-height: 0;
+}
+.main-area .file-bar,
+.main-area .editor-status {
+  grid-column: 1/-1;
+  min-height: 0;
+  height: 100%;
+  flex-wrap: nowrap;
+}
+.main-area .file-bar {
+  position: relative;
+  z-index: 12;
+  display: flex;
+  overflow: visible;
+  padding: 0;
+  gap: 0;
+}
+.file-bar .file-tab {
+  display: none;
+}
+.main-area .editor-actions {
+  margin-left: auto;
+  display: flex;
+  flex: 0 0 auto;
+  flex-flow: row nowrap;
+  width: auto;
+  gap: 10px;
+  padding: 0 10px;
+  overflow: visible;
+}
+.editor-actions #compileStatus {
+  max-width: 145px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+}
+.editor-actions #exportBtn,
+.editor-actions .more summary {
+  padding: 4px;
+  display: grid;
+  place-items: center;
+  color: var(--fg);
+  border: 0;
+  background: none;
+}
+.more .tool-popover {
+  max-height: 70vh;
+  overflow: auto;
+}
+.more .editor-tools {
+  display: contents;
+}
+.more .editor-tools button,
+.more label {
+  display: block;
+  color: var(--fg);
+  text-align: left;
+  padding: 7px;
+  cursor: pointer;
+  background: none;
+  border: none;
+}
+.more .editor-tools button:hover {
+  background: var(--surface);
+}
+.tabs2,
+.docTab,
+.types2 {
+  display: flex;
+  align-items: center;
+  height: 100%;
+}
+.tabs2 {
+  overflow: auto;
+  scrollbar-width: thin;
+  min-width: 0;
+}
+.docTab {
+  border-right: 1px solid var(--ui-line);
+  border-top: 2px solid transparent;
+  flex: none;
+  padding: 0 7px;
+}
+.docTab.chosen {
+  border-top-color: var(--accent);
+  background: var(--raised);
+}
+.docTab button,
+.types2 button,
+.quick button,
+#issuesPanel button {
+  border: 0;
+  background: transparent;
+  color: var(--fg);
+  font-size: 12px;
+}
+.docTab button:first-child {
+  max-width: 205px;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+  font-family: var(--mono);
+}
+.docTab button:first-child:before {
+  content: 'S';
+  color: #55bf9c;
+  font-weight: bold;
+  margin-right: 8px;
+}
+body:has(#dirtyMark:not(:empty)) .chosen button:first-child:after {
+  content: ' •';
+  color: #d69842;
+}
+.types2 {
+  height: auto;
+  justify-content: space-between;
+  margin: 0 10px;
+}
+.types2 button {
+  padding: 5px 3px;
+  color: var(--accent);
+}
+.group summary {
+  cursor: pointer;
+  padding: 7px 12px;
+  color: var(--ui-muted);
+  font-weight: 600;
+  font-size: 11px;
+}
+#userProjects .group .project-row {
+  padding-left: 12px;
+}
+.quick {
+  border: 1px solid var(--ui-line);
+  background: var(--surface);
+  color: var(--fg);
+  border-radius: 10px;
+  padding: 16px;
+  width: min(520px, 90vw);
+  box-shadow: 0 12px 50px #0005;
+}
+.quick header,
+.quick form {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+.quick input,
+.splitView select {
+  flex: 1;
+  background: var(--raised);
+  color: var(--fg);
+  border: 1px solid var(--ui-line);
+  padding: 8px;
+}
+.quick section {
+  max-height: 50vh;
+  overflow: auto;
+}
+.quick section button {
+  display: block;
+  width: 100%;
+  padding: 8px;
+  text-align: left;
+}
+.splitView {
+  width: clamp(170px, 27vw, 650px);
+  overflow: auto;
+  border-left: 1px solid var(--ui-line);
+  padding: 10px;
+  background: var(--surface);
+  color: var(--fg);
+}
+.splitView select {
+  width: 100%;
+}
+.splitView pre {
+  line-height: var(--code-line);
+  font-size: var(--code-font);
+}
+#issuesPanel {
+  padding: 12px;
+  color: var(--ui-muted);
+}
+#issuesPanel button {
+  color: var(--accent);
+}
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+@media (max-width: 1320px) {
+  .topbar .save-status {
+    max-width: 95px;
+    white-space: normal;
+  }
+  .topbar .brand strong,
+  .topbar #downloadProject span {
+    display: none;
+  }
+  .topbar .brand {
+    min-width: 0;
+  }
+}
+@media (max-width: 1080px) {
+  .topbar .timing label {
+    font-size: 0;
+  }
+  .topbar .timing select {
+    font-size: 11px;
+  }
+  .topbar .save-status {
+    display: none;
+  }
+  .topbar .run-controls .button {
+    padding: 0 6px;
+  }
+  .topbar .toolbar {
+    gap: 4px;
+  }
+}
+@media (max-width: 900px) {
+  body .topbar {
+    overflow-x: auto;
+  }
+  .topbar .settings-menu .tool-popover {
+    position: fixed;
+    top: 48px;
+    right: 10px;
+  }
+  .main-area .panel-tabs [role='tablist'] {
+    overflow: auto;
+    white-space: nowrap;
+  }
+  .editor-actions #compileStatus {
+    max-width: 80px;
+  }
+}

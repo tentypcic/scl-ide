@@ -1,3 +1,60 @@
+import { setupWorkbench } from './features/workbench.js';
+let workbench,
+  reviewTimer,
+  reviewVersion = 0,
+  reviewWorker;
+let sessions = new Map();
+function rememberFile() {
+  sessions.set(currentExample, {
+    watches: [...watches],
+    breakpoints: [...breakpoints],
+    position: code.selectionStart,
+    scroll: code.scrollTop,
+  });
+}
+function review() {
+  clearTimeout(reviewTimer);
+  const version = ++reviewVersion;
+  reviewTimer = setTimeout(() => {
+    if (!dirty) return;
+    try {
+      reviewWorker ??= new Worker(new URL('./workers/analysis.js', import.meta.url), { type: 'module' });
+      reviewWorker.onmessage = ({ data }) => {
+        if (data.version !== reviewVersion || !dirty) return;
+        const info = $('#compileStatus');
+        info.textContent = data.message
+          ? 'Błąd · ' + data.line + ':' + data.column
+          : 'OK · do kompilacji';
+        info.title = data.message || 'Kompilacja utworzy nową instancję';
+        $('#issuesPanel').textContent = '';
+        if (data.message) {
+          const b = document.createElement('button');
+          b.textContent =
+            (projectFiles[data.id] || filename) +
+            ' · ' +
+            data.line +
+            ':' +
+            data.column +
+            ' · ' +
+            data.message;
+          b.onclick = () => {
+            if (data.id && drafts[data.id]) openUserProject(data.id);
+            goLine(data.line);
+          };
+          $('#issuesPanel').append(b);
+        } else $('#issuesPanel').textContent = 'Brak błędów składni.';
+      };
+      reviewWorker.postMessage({
+        version,
+        source: code.value,
+        typeSources: workspaceTypeSources(),
+        globals: $('#globalsJson').value,
+      });
+    } catch {
+      /* manual check remains available */
+    }
+  }, 350);
+}
 import { scanClock } from './runtime/scheduler.ts';
 import { renderLiveControls, createValueEditor } from './features/live-controls.js';
 import { languageKeywords, supportedTypes } from './core/language-catalog.js';
@@ -112,7 +169,7 @@ function setPanel(name) {
     b.classList.toggle('active', b.dataset.panel === name);
     b.setAttribute('aria-selected', String(b.dataset.panel === name));
   });
-  for (const n of ['io', 'trace', 'console'])
+  for (const n of ['io', 'trace', 'console', 'issues'])
     $('#' + n + 'Panel').classList.toggle('hidden', n !== name);
   if (name === 'trace') drawTrace();
 }
@@ -124,8 +181,10 @@ function inspect(name) {
   renderInspector();
 }
 function serialize() {
+  rememberFile();
   return {
     version: 3,
+    fileSessions: Object.fromEntries(sessions),
     currentExample,
     filename,
     code: code.value,
@@ -212,6 +271,8 @@ function sourceHash(source) {
 function loadProject(p) {
   validateProject(p);
   importedEntries(p);
+  workbench?.reset();
+  sessions = new Map(Object.entries(p.fileSessions || {}));
   drafts = Object.create(null);
   projectFiles = Object.create(null);
   trash = Object.assign(Object.create(null), p.trash || {});
@@ -379,6 +440,7 @@ function cursor() {
   $('#cursorStatus').textContent = 'Ln ' + before.length + ', Kol ' + (before.at(-1).length + 1);
 }
 function markDirty() {
+  review();
   debugPromptLog = null;
   $('#debugInputForm').hidden = true;
   pause(false);
@@ -502,6 +564,8 @@ function checkCode() {
   }
 }
 function compileCode({ quiet = false } = {}) {
+  ++reviewVersion;
+  $('#issuesPanel').textContent = 'Brak błędów składni.';
   debugPromptLog = null;
   $('#debugInputForm').hidden = true;
   pause(false);
@@ -562,6 +626,7 @@ function handleError(e) {
     persist();
   }
   errorLine = e.line || 1;
+  $('#issuesPanel').textContent = filename + ' · ' + errorLine + ' · ' + e.message;
   $('#compileStatus').innerHTML =
     '<i style="background:#ed817e"></i> Błąd · ' + errorLine + ':' + (e.col || 1);
   log(
@@ -1108,6 +1173,7 @@ function renderUserProjects() {
           `<div class="project-row"><span class="trashed-name">${esc(p.filename)}</span><button class="restore-project" data-restore-project="${esc(id)}" title="Przywróć program" aria-label="Przywróć ${esc(p.filename)}">↶</button></div>`,
       )
       .join('');
+  workbench?.render();
 }
 function deleteProgram(id) {
   pause(false);
@@ -1221,6 +1287,7 @@ function formatEditor(announce = true) {
 }
 
 function newProgram(kind = 'program') {
+  rememberFile();
   let udtIndex = 1;
   const usedTypes = new Set(
     Object.values(drafts).flatMap((source) =>
@@ -1241,6 +1308,27 @@ function newProgram(kind = 'program') {
         udtIndex +
         '\"\nVERSION : 1.0\nSTRUCT\n    Wartosc : REAL;\nEND_STRUCT;\nEND_TYPE'
       : blankSource;
+  if (['FC', 'OB', 'FB', 'DB'].includes(kind)) {
+    const keyword = { FC: 'FUNCTION', FB: 'FUNCTION_BLOCK', OB: 'ORGANIZATION_BLOCK', DB: 'DATA_BLOCK' }[
+      kind
+    ];
+    let i = 1;
+    while (Object.values(projectFiles).includes(kind + '_' + i + '.scl')) i++;
+    const name = kind + '_' + i;
+    filename = projectFiles[currentExample] = name + '.scl';
+    code.value =
+      keyword +
+      ' "' +
+      name +
+      '"' +
+      (kind === 'FC' ? ' : VOID' : '') +
+      '\n' +
+      (kind === 'DB'
+        ? 'STRUCT\n    Wartosc : DINT;\nEND_STRUCT;'
+        : 'VAR_TEMP\n    Wartosc : DINT;\nEND_VAR') +
+      '\nBEGIN\n    \nEND_' +
+      keyword;
+  }
   if (kind === 'udt') {
     filename = 'UDT_' + udtIndex + '.scl';
     projectFiles[currentExample] = filename;
@@ -1270,24 +1358,26 @@ function openUserProject(id) {
     code.focus();
     return;
   }
+  rememberFile();
   pause(false);
   drafts[currentExample] = code.value;
   projectFiles[currentExample] = filename;
   currentExample = id;
   filename = projectFiles[id] || 'Program.scl';
   code.value = drafts[id] ?? blankSource;
-  watches = [];
-  breakpoints.clear();
+  const session = sessions.get(id);
+  watches = session?.watches.slice() || [];
+  breakpoints = new Set(session?.breakpoints || []);
   expanded.clear();
   $('#fileName').textContent = filename;
-  code.setSelectionRange(0, 0);
-  code.scrollTop = 0;
+  code.setSelectionRange(session?.position || 0, session?.position || 0);
+  code.scrollTop = session?.scroll || 0;
   renderExamples();
   highlight();
   updateTraceSelect();
   compileCode();
   inspect('locals');
-  setPanel('io');
+
   persist();
 }
 
@@ -1690,6 +1780,22 @@ async function init() {
   editorFolding = setupCodeFolding(code, {
     getDocumentId: () => currentExample,
     onViewChange: () => highlight(),
+  });
+  workbench = setupWorkbench({
+    get: () => ({ drafts, projectFiles, currentExample }),
+    open: openUserProject,
+    go: goLine,
+    add: newProgram,
+    dirty: markDirty,
+    protect: protectWorkspace,
+    toast,
+    rename: (id, name) => {
+      if (!name || !Object.hasOwn(drafts, id)) return;
+      projectFiles[id] = name.endsWith('.scl') ? name : name + '.scl';
+      if (currentExample === id) $('#fileName').textContent = filename = projectFiles[id];
+      renderExamples();
+      persist();
+    },
   });
   const restored = restore();
   if (!restored) {

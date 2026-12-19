@@ -12,6 +12,7 @@
     <link rel="stylesheet" href="styles/style.css" />
     <link rel="stylesheet" href="styles/workbench.css" />
     <link rel="stylesheet" href="styles/interface.css" />
+    <link rel="stylesheet" href="styles/studio.css" />
     <style>
       .debug-directive-toggle {
         display: inline-flex;
@@ -300,6 +301,7 @@
           ></div>
           <div class="panel-tabs">
             <div role="tablist" aria-label="Panele diagnostyki">
+              <button role="tab" class="panel-tab" data-panel="issues">Problemy</button>
               <button role="tab" aria-selected="true" data-panel="io" class="panel-tab active">
                 ⇄ Wejścia / wyjścia
               </button>
@@ -320,6 +322,7 @@
               ⌃
             </button>
           </div>
+          <div id="issuesPanel" class="panel-content hidden">Brak błędów składni.</div>
           <div id="ioPanel" class="panel-content io-panel">
             <div class="io-top">
               <div>
