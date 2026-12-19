@@ -1,3 +1,5 @@
+import { readSources, decodeFile } from './storage/source-import.js';
+let paused = false;
 import { condition, sample } from './runtime/diagnostics.js';
 import { background } from './runtime/background.js';
 import { lab } from './features/lab.js';
@@ -310,7 +312,7 @@ function setPanel(name) {
   });
   for (const n of ['io', 'trace', 'console', 'issues', 'debug', 'tests'])
     $('#' + n + 'Panel').classList.toggle('hidden', n !== name);
-  if (name === 'tests') $('#testResult').textContent = 'Test · ' + filename;
+
   if (name === 'trace') drawTrace();
   debugPanel();
 }
@@ -734,6 +736,7 @@ function compileCode({ quiet = false } = {}) {
     forces.clear();
     cursors = [];
     changes.clear();
+    paused = false;
     machine.onScan = () => {
       applyForces();
       history.push(sample(machine, watches));
@@ -808,6 +811,7 @@ function ensure() {
 }
 function pause(announce = true) {
   const was = running;
+  if (was) paused = true;
   running = false;
   if (was && machine?.nextLine) editorFolding?.revealLine(machine.nextLine);
   clearRunner();
@@ -958,7 +962,9 @@ function renderStatus() {
           ? 'Wykonywanie cykliczne'
           : machine?.nextLine
             ? 'Pauza · następna linia ' + machine.nextLine
-            : 'Zatrzymany';
+            : paused
+              ? 'Pauza'
+              : 'Zatrzymany';
   $('#executionStatus').textContent = state;
   $('#executionDot').className = 'status-dot' + (running ? ' running' : errorLine ? ' error' : '');
   const runSelected = running;
@@ -974,7 +980,7 @@ function renderStatus() {
           ? 'BŁĄD'
           : dirty
             ? 'ZMIANY'
-            : machine?.nextLine
+            : machine?.nextLine || paused
               ? 'PAUZA'
               : 'STOP');
   $('#livePill').classList.toggle('running', running);
@@ -1648,6 +1654,38 @@ function wire() {
     }
   };
   configureDebug();
+  for (const selector of ['.sidebar', '.bottom-panel', '.inspector']) {
+    const target = $(selector),
+      max = document.createElement('button');
+    max.className = 'maximize';
+    max.title = 'Powiększ lub przywróć panel';
+    max.setAttribute('aria-label', max.title);
+    max.textContent = '⤢';
+    const release = () => {
+      target.classList.remove('maximized');
+      max.textContent = '⤢';
+      window.dispatchEvent(new Event('scl-layout'));
+    };
+    max.onclick = () => {
+      if (target.classList.contains('maximized')) return release();
+      if (selector === '.bottom-panel') setPanel(activePanel);
+      target.classList.add('maximized');
+      max.textContent = '↙';
+      window.dispatchEvent(new Event('scl-layout'));
+    };
+    document.addEventListener('keydown', (e) => {
+      if (
+        e.key === 'Escape' &&
+        target.classList.contains('maximized') &&
+        !document.querySelector('dialog[open]')
+      )
+        release();
+    });
+    if (selector === '.bottom-panel') $('.panel-tabs').insertBefore(max, $('#collapsePanel'));
+    else if (selector === '.sidebar') $('.side-title').append(max);
+    else $('.inspector-header').append(max);
+  }
+
   setupAssist(code);
   setupHistoryPanel({
     getProject: currentProject,
@@ -1754,6 +1792,7 @@ function wire() {
   $('#buildBtn').onclick = () => compileCode();
   $('#stopBtn').onclick = () => {
     pause(false);
+    paused = false;
     if (machine) {
       machine.generator = null;
       machine.nextLine = null;
@@ -1980,27 +2019,38 @@ function wire() {
     const f = e.target.files[0];
     if (!f) return;
     try {
-      if (f.size > 10000000) throw Error('Maksymalny rozmiar projektu z historią: 10 MB.');
-      const text = await f.text();
-      const imported = decodeImport(f.name, text);
+      const files = [...e.target.files];
+      if (files.reduce((n, f) => n + f.size, 0) > 10000000) throw Error('Limit importu to 10 MB.');
+      if (files.length > 1 && files.some((f) => /\.json$/i.test(f.name)))
+        throw Error('Projekt JSON otwórz osobno.');
+      const texts = await Promise.all(files.map(decodeFile));
+      const imported = decodeImport(f.name, texts[0]);
+      const sources = imported ? [] : files.flatMap((f, i) => readSources(f.name, texts[i]));
+      if (sources.length > 200 || sources.some((f) => f.source.length > 1000000))
+        throw Error('Limit importu to 200 plików po 1 MB.');
       pause(false);
       if (!protectWorkspace('Przed importem ' + f.name)) return;
       if (imported) {
         projectHistory.save(imported, { label: 'Import projektu', imported: importedEntries(imported) });
         loadProject(imported);
       } else {
-        currentExample = 'user_' + revisionId();
-        filename = f.name;
-        projectFiles[currentExample] = filename;
-        code.value = text;
-        drafts[currentExample] = text;
+        rememberFile();
+        const ids = sources.map(({ filename, source }) => {
+          const id = 'user_' + revisionId();
+          projectFiles[id] = filename;
+          drafts[id] = source;
+          return id;
+        });
+        currentExample = ids[0];
+        filename = projectFiles[currentExample];
+        code.value = drafts[currentExample];
         restoreDebug();
         watches = [];
         breakpoints.clear();
       }
       refreshProject();
       persist('Import pliku');
-      toast('Wczytano ' + f.name);
+      toast(imported ? 'Wczytano ' + f.name : 'Wczytane źródła: ' + sources.length);
     } catch (er) {
       toast(er.message);
     } finally {
@@ -2122,3 +2172,8 @@ async function init() {
   };
 }
 init();
+if (import.meta.env.PROD && 'serviceWorker' in navigator && location.protocol !== 'file:') {
+  navigator.serviceWorker
+    .register('./sw.js')
+    .catch(() => toast('Tryb offline niedostępny w tej przeglądarce.'));
+}

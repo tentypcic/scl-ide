@@ -1,5 +1,25 @@
 const translations = new Map(
   Object.entries({
+    Opcje: 'Options',
+    Kompiluj: 'Compile',
+    Problemy: 'Problems',
+    Testy: 'Tests',
+    'Punkty przerwania': 'Breakpoints',
+    'Uruchom test': 'Run test',
+    'Zapisz test': 'Save test',
+    'Wczytaj test': 'Load test',
+    Przerwij: 'Cancel',
+    'Zwolnij wszystkie': 'Release all',
+    'RUN w tle': 'Background RUN',
+    'Wymuszenia symulatora': 'Simulation forces',
+    'Składnia OK': 'Syntax OK',
+    'OK · do kompilacji': 'OK · pending compilation',
+    'Szukaj w projekcie': 'Search project',
+    'Definicja · F12': 'Definition · F12',
+    'Odwołania · Shift+F12': 'References · Shift+F12',
+    'Zmień nazwę · F2': 'Rename · F2',
+    'Przejdź do sekcji': 'Go to section',
+
     Język: 'Language',
     Motyw: 'Theme',
     Ciemny: 'Dark',
@@ -75,7 +95,7 @@ const english = new Map([...translations].map(([pl, en]) => [en, pl]));
 const language = document.querySelector('#uiLanguage');
 const theme = document.querySelector('#uiTheme');
 const controls =
-  '.topbar, .sidebar, .toolbar, .editor-actions, .editor-status, .panel-tabs, .io-top, .io-column-title, .io-foot, .inspector-header, .inspector-tabs, dialog';
+  '.topbar, .sidebar, .toolbar, .editor-actions, .editor-status, .panel-tabs, .io-top, .io-column-title, .io-foot, .inspector-header, .inspector-tabs, .labTools, dialog:not(.monacoShell)';
 
 function readPreference(key, fallback) {
   try {
@@ -106,7 +126,7 @@ function updateLanguage() {
       const node = walker.currentNode;
       if (
         node.parentElement.closest(
-          '#userProjects, pre, code, textarea, option[value="pl"], option[value="en"]',
+          '#userProjects, .quick section, .monacoShell, pre, code, textarea, option[value="pl"], option[value="en"]',
         )
       )
         continue;
