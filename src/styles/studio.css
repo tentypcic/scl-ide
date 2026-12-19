@@ -556,3 +556,95 @@ button.force.forced {
     padding: 0 6px;
   }
 }
+.sidebar .new-file {
+  min-height: 28px;
+  padding-block: 5px;
+  margin: 0 6px;
+  font-size: 12px;
+}
+.sidebar .side-title {
+  padding-block: 12px;
+}
+.sidebar .sidebar-bottom {
+  padding: 9px 10px;
+}
+.sidebar .user-projects {
+  min-height: 80px;
+  overflow: auto;
+}
+#localProjects {
+  color: var(--accent);
+}
+#watchTable {
+  flex: none;
+}
+.inspector .var-head {
+  padding: 7px 2px;
+}
+.inspector .inspector-header {
+  gap: 4px;
+}
+.inspector .inspector-header h2 {
+  font-size: 15px;
+}
+.inspector .maximize {
+  padding: 1px;
+}
+#cursorDelta {
+  white-space: nowrap;
+}
+[data-theme='light']
+  :is(
+    .watch-path,
+    #inlineValuesStatus,
+    .inline-values-status,
+    .watch-form input,
+    .watch-form input::placeholder,
+    .sidebar .test-code-button,
+    .editor-actions #inlineValuesBtn.selected,
+    .help-note,
+    #compileStatus,
+    .var-type,
+    .remove-watch
+  ) {
+  color: #365779;
+}
+[data-theme='light'] .watch-form input::placeholder {
+  color: #576c84;
+}
+[data-theme='light'] .watch-item {
+  border-color: var(--ui-line);
+}
+[data-theme='light'] .inspector .live-pill:not(.running) {
+  background: #dce7f1;
+  color: #29425e;
+}
+[data-theme='light'] .topbar .run-controls .button:not(.run) {
+  background: #f8fafc;
+  color: #274261;
+  border-color: #cdd5df;
+}
+[data-theme='light'] .topbar #stopBtn svg {
+  color: #ae3e49;
+}
+[data-theme='light'] .var-row.changed {
+  background: #cbf0de;
+}
+[data-theme='light'] .editor-status #inlineValuesStatus {
+  color: #365779;
+}
+[data-theme='light'] .watch-path {
+  color: #274261;
+}
+[data-theme='light'] .inspector .watch-form input::placeholder {
+  color: #576c84;
+}
+[data-theme='light'] .topbar .run-controls .button:not(.run):hover {
+  background: #e2ebf5;
+}
+#debugPanel,
+#testsPanel,
+.sidebar,
+.quick {
+  scrollbar-gutter: stable;
+}

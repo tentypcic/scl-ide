@@ -1,5 +1,7 @@
 # Roadmap — measurable SCL milestones
 
+> Historical baseline. [2.0 preview implementation status and current limits](STUDIO.md) supersede earlier planned/unsupported labels below.
+
 SCL first. Each row is a separate change set, branch, before-change checkpoint and pull request. Existing functions must continue to work.
 
 | Stage | Scope | Acceptance | Status |

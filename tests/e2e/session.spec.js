@@ -169,3 +169,69 @@ test('wide panel, split view and sample', async ({ page: p }) => {
   await p.click('[title="Drugi widok pliku"]');
   await expect(p.locator('.splitView')).toBeVisible();
 });
+test('demo line, project copy, restore and editable inputs', async ({ page: p }) => {
+  await p.click('#toggleSidebar');
+  await p.click('#localProjects');
+  await p.fill('.vault input', 'Counter');
+  await p.click('.vault form button');
+  await expect(p.locator('.vault section button')).toContainText('Counter');
+  await p.keyboard.press('Escape');
+  await p.click('#demoLine');
+  await p.click('#exercise');
+  await expect(p.locator('#testResult')).toContainText('asercje 3');
+  await p.click('#localProjects');
+  await p.click('.vault section button');
+  await expect(p.locator('#code')).toHaveValue(counter);
+});
+test('single scan pulse while background worker is running', async ({ page: p }) => {
+  await p.fill(
+    '#code',
+    'VAR_INPUT x: BOOL; END_VAR VAR_OUTPUT y:DINT; END_VAR BEGIN IF #x THEN #y:=#y+1; END_IF;',
+  );
+  await p.click('#runBtn');
+  await p.click('[data-panel="io"]');
+  await p.click('[data-pulse]');
+  await p.waitForTimeout(300);
+  await p.click('#runBtn');
+  expect(await p.evaluate(() => window.SCLLab.machine.locals.y)).toBe(1);
+  await expect(p.locator('#livePill')).toContainText('PAUZA');
+  await p.click('#stopBtn');
+  await expect(p.locator('#livePill')).toContainText('STOP');
+});
+test('trace cursors and watch groups', async ({ page: p }) => {
+  await p.click('#variables [data-watch]');
+  await p.click('[data-panel="trace"]');
+  for (let i = 0; i < 5; i++) await p.click('#scanBtn');
+  await p.click('#traceCanvas', { position: { x: 50, y: 20 } });
+  await p.click('#traceCanvas', { position: { x: 430, y: 20 } });
+  await expect(p.locator('#cursorDelta')).toContainText('Δt');
+  await p.selectOption('#watchTable', { index: 1 });
+  await expect(p.locator('#watchCount')).toHaveText('0');
+  await p.selectOption('#watchTable', { index: 0 });
+  await expect(p.locator('#watchCount')).toHaveText('1');
+});
+test('large source, malformed XML and file deletion recovery', async ({ page: p }) => {
+  const big = counter.replace('#n := #n + 1;', '#n := #n + 1;\n'.repeat(2500));
+  await p.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  await p.evaluate((text) => navigator.clipboard.writeText(text), big);
+  await p.focus('#code');
+  await p.keyboard.press('Control+a');
+  await p.keyboard.press('Control+v');
+  await expect(p.locator('#code')).toHaveValue(big);
+
+  await expect.poll(() => p.locator('#gutter [data-line]').count()).toBeLessThan(150);
+  await p.click('#buildBtn');
+  await p.click('#scanBtn');
+  expect(await p.evaluate(() => window.SCLLab.machine.locals.n)).toBe(2500);
+  await p.setInputFiles('#fileInput', {
+    name: 'bad.xml',
+    mimeType: 'text/xml',
+    buffer: Buffer.from('<Document><Network/></Document>'),
+  });
+  await expect(p.locator('#toast')).toContainText('Brak źródeł');
+  await expect(p.locator('#code')).toHaveValue(big);
+  await p.click('#toggleSidebar');
+  await p.click('[data-delete-project]');
+  await p.click('[data-restore-project]');
+  await expect(p.locator('[data-project]')).toHaveCount(2);
+});

@@ -1,5 +1,7 @@
 # Architecture — SCL first
 
+> Historical baseline. [2.0 preview implementation status and current limits](STUDIO.md) supersede earlier planned/unsupported labels below.
+
 Status: target architecture, with an incremental path from the working v5 baseline. Project history, structural folding, workspace cleanup and the M2 parser audit are implemented. Named TYPE/UDT resolution across standalone workspace TYPE files is implemented; the language-service facade, DB definitions and general multi-file semantic model remain planned. No parser/editor rewrite was performed.
 
 ```mermaid
