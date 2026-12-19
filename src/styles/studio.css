@@ -464,3 +464,44 @@ button.force.forced {
 #condition input {
   width: 100%;
 }
+.monacoShell {
+  border: 1px solid var(--ui-line);
+  background: var(--surface);
+  color: var(--fg);
+  width: 96vw;
+  height: 94vh;
+  max-width: none;
+  max-height: none;
+  padding: 0;
+  border-radius: 8px;
+  overflow: hidden;
+}
+.monacoShell header {
+  height: 48px;
+  display: flex;
+  align-items: center;
+  padding: 0 15px;
+  gap: 14px;
+}
+.monacoShell header span {
+  margin-right: auto;
+  font-size: 12px;
+  color: var(--ui-muted);
+}
+.monacoShell header button {
+  color: inherit;
+  background: var(--raised);
+  border: 1px solid var(--ui-line);
+  border-radius: 5px;
+  padding: 5px 12px;
+}
+.monacoShell header button:last-child {
+  background: #216c50;
+  color: white;
+}
+.monacoShell .surface {
+  height: calc(100% - 48px);
+}
+.monacoShell .breakDot {
+  background: radial-gradient(circle, #e65d67 35%, transparent 38%);
+}
