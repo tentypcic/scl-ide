@@ -5,7 +5,7 @@ const defaults = {
   bottom: false,
   sidebarWidth: 205,
   inspectorWidth: 320,
-  bottomHeight: 280,
+  bottomHeight: 198,
   font: 14,
 };
 const clamp = (v, min, max) => Math.max(min, Math.min(max, Number(v) || min));

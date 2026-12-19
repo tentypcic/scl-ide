@@ -42,3 +42,26 @@ test('10 ms wall clock and reset', async ({ page: p }) => {
   await p.click('#resetBtn');
   await expect(p.locator('#scanMetric')).toHaveText('0');
 });
+test('tabs retain breakpoints, diagnostics use current document',async({page:p})=>{
+ await p.click('#toggleSidebar');
+ await p.click('#gutter [data-line="6"]');
+ await p.click('#newUdtBtn');
+ await expect(p.locator('.docTab')).toHaveCount(2);
+ await p.locator('.docTab button').first().click();
+ await expect(p.locator('#breakpointCount')).toContainText('1 punkt');
+ await p.fill('#code',counter.replace('+ 1','+'));
+ await expect(p.locator('#compileStatus')).toContainText('Błąd');
+ await p.click('[data-panel="issues"]');
+ await expect(p.locator('#issuesPanel')).toContainText('6:');
+ await p.keyboard.press('Control+Shift+f');
+ await p.fill('.quick input','Counter');
+ await expect(p.locator('.quick section button')).toHaveCount(1);
+});
+test('laptop layout and theme',async({page:p})=>{
+ await p.click('#toggleSidebar');await p.click('#toggleBottom');await p.click('#uiTheme');
+ for(const width of [1366,1280,1024]){
+ await p.setViewportSize({width,height:768});
+ expect((await p.locator('#code').boundingBox()).height).toBeGreaterThan(360);
+ expect(await p.evaluate(()=>document.documentElement.scrollWidth)).toBe(width);
+ }
+});

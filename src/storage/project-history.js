@@ -51,6 +51,21 @@ export function validateProject(value) {
     if (value[key] !== undefined && !allowed.includes(value[key]))
       throw Error('Nieprawidłowe ustawienie: ' + key);
   }
+  if (
+    value.fileSessions !== undefined &&
+    (!record(value.fileSessions) ||
+      Object.values(value.fileSessions).some(
+        (x) =>
+          !record(x) ||
+          !Array.isArray(x.watches) ||
+          x.watches.some((w) => typeof w !== 'string') ||
+          !Array.isArray(x.breakpoints) ||
+          x.breakpoints.some((n) => !Number.isInteger(n) || n < 1) ||
+          !Number.isFinite(x.position) ||
+          !Number.isFinite(x.scroll),
+      ))
+  )
+    throw Error('Nieprawidłowa sesja debugowania.');
   return value;
 }
 
