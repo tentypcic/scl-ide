@@ -10,15 +10,12 @@ import {
   Settings,
   FileDown,
   Ellipsis,
-  ChevronsUpDown,
   SplitSquareHorizontal,
-  Play,
-  StepForward,
   RotateCcw,
   Square,
   FolderOpen,
 } from 'lucide';
-import { lex } from '../core/engine.js';
+import { locate, renameSymbol } from '../editor/symbols.js';
 const $ = (q) => document.querySelector(q);
 function icon(el, name) {
   el.setAttribute('aria-label', el.title || el.textContent.trim());
@@ -42,7 +39,7 @@ export function blockKind(source) {
     ] || 'SCL'
   );
 }
-export function setupWorkbench({ get, open, go, add, rename, dirty, protect, toast, panel, save }) {
+export function setupWorkbench({ get, open, go, add, rename, dirty, protect, toast, replaceFiles }) {
   const code = $('#code'),
     rail = $('.layout-tools'),
     bar = $('.topbar'),
@@ -54,6 +51,12 @@ export function setupWorkbench({ get, open, go, add, rename, dirty, protect, toa
   const more = document.createElement('details');
   more.className = 'tool-menu more';
   more.innerHTML = '<summary title="Narzędzia edytora"></summary><div class="tool-popover"></div>';
+  document.addEventListener('click', (e) => {
+    if (!more.contains(e.target)) more.open = false;
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') more.open = false;
+  });
   const tools = more.lastChild;
   tools.onclick = (e) => {
     if (e.target.closest('button')) more.open = false;
@@ -155,43 +158,48 @@ export function setupWorkbench({ get, open, go, add, rename, dirty, protect, toa
   }
   function symbol(mode) {
     try {
-      const tokens = lex(code.value),
-        at = tokens.find(
-          (t) =>
-            t.start <= code.selectionStart &&
-            t.end >= code.selectionStart &&
-            ['id', 'global'].includes(t.kind),
-        );
-      if (!at) return toast('Ustaw kursor na nazwie zmiennej.');
-      const name = at.text.replace(/^#/, '');
-      if (mode === 'refs') return find(name);
-      const refs = tokens.filter(
-        (t, i) =>
-          t.kind === 'id' &&
-          t.text.replace(/^#/, '').toLowerCase() === name.toLowerCase() &&
-          tokens[i - 1]?.text !== '.',
-      );
-      const d = refs.find((t) => tokens[tokens.indexOf(t) + 1]?.text === ':');
-      if (!d) return toast('Nie znaleziono lokalnej deklaracji.');
-      if (mode === 'def') {
-        go(d.line);
-        code.setSelectionRange(d.start, d.end);
+      const { drafts, currentExample, projectFiles } = get();
+      const refs = locate(drafts, currentExample, code.selectionStart);
+      if (!refs.length) return toast('Nie znaleziono symbolu.');
+      const jump = (r) => {
+        open(r.id);
+        go(r.line);
+        code.setSelectionRange(r.start, r.end);
+        code.focus();
+      };
+      if (mode === 'refs') {
+        promptBox('Odwołania · ' + refs.length, '', () => results.firstChild?.click());
+        for (const r of refs)
+          results.append(
+            button(
+              (r.definition ? 'Definicja · ' : '') +
+                projectFiles[r.id] +
+                ' · ' +
+                r.line +
+                ' · ' +
+                r.text,
+              () => {
+                dialog.close();
+                jump(r);
+              },
+            ),
+          );
         return;
       }
-      promptBox('Zmień nazwę lokalną (#) w bloku', name, (next) => {
-        if (
-          !/^[a-z_]\w*$/i.test(next) ||
-          tokens.some((t) => t.text.replace(/^#/, '').toLowerCase() === next.toLowerCase())
-        )
-          return toast('Nazwa zajęta lub nieprawidłowa.');
-        if (!protect('Przed zmianą nazwy')) return;
-        let src = code.value;
-        for (const t of refs.reverse())
-          if (t === d || t.text.startsWith('#'))
-            src = src.slice(0, t.start) + (t === d ? '' : '#') + next + src.slice(t.end);
-        code.value = src;
-        dirty();
-      });
+      if (!refs[0].definition) return toast('Brak deklaracji w projekcie.');
+      if (mode === 'def') return jump(refs[0]);
+      promptBox(
+        'Zmień nazwę · ' + refs.length + ' wystąpień',
+        refs[0].text.replace(/^#/, ''),
+        (next) => {
+          try {
+            const changes = renameSymbol(drafts, refs, next);
+            if (protect('Przed zmianą nazwy')) replaceFiles(changes);
+          } catch (e) {
+            toast(e.message);
+          }
+        },
+      );
     } catch (e) {
       toast(e.message);
     }

@@ -1614,6 +1614,39 @@ function openUserProject(id) {
 }
 
 function wire() {
+  const monacoButton = document.createElement('button');
+  monacoButton.textContent = 'Monaco';
+  monacoButton.id = 'monacoBtn';
+  monacoButton.title = 'Edytuj kopię kodu w Monaco';
+  $('.more .tool-popover').prepend(monacoButton);
+  monacoButton.onclick = async () => {
+    pause(false);
+    monacoButton.disabled = true;
+    try {
+      const { studio } = await import('./editor/monaco.js');
+      pause(false);
+      studio({
+        ...runtimeProject(),
+        breaks: [...breakpoints],
+        apply: (source, lines) => {
+          if (source !== code.value) {
+            if (!protectWorkspace('Przed edycją Monaco')) return false;
+            code.value = source;
+            markDirty();
+          }
+          breakpoints = new Set(lines);
+          for (const n of conditions.keys()) if (!breakpoints.has(n)) conditions.delete(n);
+          renderGutter();
+          persist();
+          return true;
+        },
+      });
+    } catch (e) {
+      toast('Błąd Monaco: ' + e.message);
+    } finally {
+      monacoButton.disabled = false;
+    }
+  };
   configureDebug();
   setupAssist(code);
   setupHistoryPanel({
@@ -2024,6 +2057,12 @@ async function init() {
     onViewChange: () => highlight(),
   });
   workbench = setupWorkbench({
+    replaceFiles: (files) => {
+      drafts = Object.assign(Object.create(null), files);
+      code.value = drafts[currentExample];
+      markDirty();
+      renderExamples();
+    },
     get: () => ({ drafts, projectFiles, currentExample }),
     open: openUserProject,
     go: goLine,

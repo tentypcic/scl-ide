@@ -105,3 +105,20 @@ test('worker accepts live edits, pause preserves last confirmed scan', async ({ 
   await p.waitForTimeout(120);
   expect(await p.evaluate(() => window.SCLLab.machine.scans)).toBe(n);
 });
+test('Monaco staging, formatting, apply and discard', async ({ page: p }) => {
+  await p.click('.more summary');
+  await p.click('#monacoBtn');
+  await expect(p.locator('.monacoShell .monaco-editor').first()).toBeVisible();
+  await p.keyboard.press('Control+a');
+  await p.keyboard.insertText('BEGIN\n// praca');
+  await p.click('.monacoShell header button:first-of-type');
+  await p.locator('.monacoShell header button').last().click();
+  await expect(p.locator('#code')).toHaveValue(/praca/);
+  await p.click('.more summary');
+  await p.click('#monacoBtn');
+  await expect(p.locator('.monacoShell .monaco-editor').first()).toBeVisible();
+  await p.keyboard.press('Control+a');
+  await p.keyboard.insertText('discard');
+  await p.locator('.monacoShell header button').nth(1).click();
+  await expect(p.locator('#code')).toHaveValue(/praca/);
+});
